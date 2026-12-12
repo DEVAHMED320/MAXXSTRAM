@@ -1,0 +1,2132 @@
+import React, { useEffect, useState } from 'react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  BarChart3,
+  CheckCircle2,
+  CreditCard,
+  Edit3,
+  Eye,
+  LogOut,
+  MessageSquare,
+  Package,
+  Plus,
+  RefreshCw,
+  Send,
+  Settings,
+  Tag,
+  ToggleLeft,
+  ToggleRight,
+  Trash2,
+  Upload,
+  Wand2,
+  X,
+  XCircle,
+} from 'lucide-react';
+import { api, setAuthToken } from '../lib/api';
+import { useI18n } from '../lib/i18nWrapper';
+import type {
+  AccountCredentials,
+  AdminOverviewData,
+  ChatThread,
+  ClientOrderView,
+  PlanCategory,
+  PlatformSettings,
+  PromoCode,
+  SubscriptionPlan,
+  UserProfile,
+} from '../types';
+import { BinanceQrDisplay } from './BinanceQrDisplay';
+import { BrandMark } from './BrandMark';
+import { LanguageSwitcher } from './LanguageSwitcher';
+
+type AdminModule = 'overview' | 'plans' | 'orders' | 'chats' | 'promos' | 'settings';
+
+interface AdminDashboardProps {
+  user: UserProfile;
+  onBackToStore: () => void;
+  onDataUpdated: () => void;
+  onLogout: () => void;
+}
+
+const IMAGE_PRESETS = [
+  { label: 'MovieTop IPTV (Top)', url: '/assets/aistudio/image_5b4c73be.png' },
+  { label: 'Shark Ultra 4K (Top)', url: '/assets/aistudio/image_0b5dd2d4.png' },
+  { label: 'Alpha ACs (Top)', url: '/assets/aistudio/image_7eb45868.png' },
+  { label: 'Sonic TV (Top)', url: '/assets/aistudio/image_8287a89f.png' },
+  { label: 'SmartX2 (Top)', url: '/assets/aistudio/image_48e18de3.png' },
+  { label: 'Matador Pro (Popular)', url: '/assets/aistudio/image_5ab99a15.png' },
+  { label: 'Xstream IPTV (Popular)', url: '/assets/aistudio/image_3680c287.png' },
+  { label: 'MYHD VIP (Popular)', url: '/assets/aistudio/image_7f6b8707.png' },
+  { label: 'Mi Star IPTV (Popular)', url: '/assets/aistudio/image_2fb063dc.png' },
+  { label: 'MMTV (Popular)', url: '/assets/aistudio/image_8c3d1159.png' },
+  { label: '4K Cinema (Top)', url: '/src/assets/images/plan_top_cinema_1797020911868.jpg' },
+  { label: 'Sports Ultra (Top)', url: '/src/assets/images/plan_top_sports_1797020911727.jpg' },
+  { label: 'Smart Family', url: '/src/assets/images/plan_popular_family_1797020914060.jpg' },
+  { label: 'VOD Library', url: '/src/assets/images/plan_new_vod_1797020912551.jpg' },
+  { label: 'Main Showcase', url: '/src/assets/images/hero_cinema_showcase_1797020913623.jpg' },
+];
+
+export const AdminDashboard: React.FC<AdminDashboardProps> = ({
+  user,
+  onBackToStore,
+  onDataUpdated,
+  onLogout,
+}) => {
+  const { t, isRtl, translatePlan } = useI18n();
+  const [activeModule, setActiveModule] = useState<AdminModule>('overview');
+  const [overview, setOverview] = useState<AdminOverviewData | null>(null);
+  const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
+  const [orders, setOrders] = useState<ClientOrderView[]>([]);
+  const [chats, setChats] = useState<ChatThread[]>([]);
+  const [selectedThreadId, setSelectedThreadId] = useState<string>('');
+  const [replyText, setReplyText] = useState('');
+  const [sendingReply, setSendingReply] = useState(false);
+  const [settingsForm, setSettingsForm] = useState<PlatformSettings>({
+    brandName: 'Maxxstram',
+    binancePayId: '',
+    binanceWalletNote: '',
+    binanceQrImageUrl: '',
+    telegramUrl: '',
+    youtubeUrl: '',
+    facebookUrl: '',
+    supportEmail: '',
+    promoBannerEnabled: true,
+    promoBannerTitle: '',
+  });
+  const [promos, setPromos] = useState<PromoCode[]>([]);
+  const [newPromoCode, setNewPromoCode] = useState('');
+  const [newPromoPercent, setNewPromoPercent] = useState('15');
+  const [newPromoActive, setNewPromoActive] = useState(true);
+  const [savingPromo, setSavingPromo] = useState(false);
+  const [togglingBanner, setTogglingBanner] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [bannerError, setBannerError] = useState('');
+  const [bannerSuccess, setBannerSuccess] = useState('');
+
+  // Orders Verification State
+  const [orderFilter, setOrderFilter] = useState<'all' | 'pending' | 'active' | 'rejected'>('all');
+  const [selectedOrder, setSelectedOrder] = useState<ClientOrderView | null>(null);
+  const [verifyAccounts, setVerifyAccounts] = useState<Partial<AccountCredentials>[]>([]);
+  const [verifyNote, setVerifyNote] = useState('');
+  const [verifying, setVerifying] = useState(false);
+
+  // Plan Editor Modal State
+  const [planModalOpen, setPlanModalOpen] = useState(false);
+  const [editingPlanId, setEditingPlanId] = useState<string | null>(null);
+  const [planTitle, setPlanTitle] = useState('');
+  const [planSubtitle, setPlanSubtitle] = useState('');
+  const [planCategory, setPlanCategory] = useState<PlanCategory>('popular');
+  const [planPrice, setPlanPrice] = useState('49');
+  const [planDuration, setPlanDuration] = useState('365');
+  const [planChannels, setPlanChannels] = useState('14000');
+  const [planVod, setPlanVod] = useState('45000');
+  const [planQuality, setPlanQuality] = useState('4K HDR');
+  const [planDevices, setPlanDevices] = useState('1');
+  const [planImage, setPlanImage] = useState(IMAGE_PRESETS[0].url);
+  const [planFeaturesText, setPlanFeaturesText] = useState('');
+  const [planActive, setPlanActive] = useState(true);
+  const [savingPlan, setSavingPlan] = useState(false);
+
+  // Settings State
+  const [savingSettings, setSavingSettings] = useState(false);
+
+  // Account Update State
+  const [accountName, setAccountName] = useState(user.name);
+  const [accountEmail, setAccountEmail] = useState(user.email);
+  const [accountCurrentPassword, setAccountCurrentPassword] = useState('');
+  const [accountNewPassword, setAccountNewPassword] = useState('');
+  const [updatingAccount, setUpdatingAccount] = useState(false);
+
+  const categoryName = (cat: PlanCategory) => {
+    if (cat === 'top') return t('cat.top');
+    if (cat === 'popular') return t('cat.popular');
+    if (cat === 'new') return t('cat.new');
+    return t('cat.standard');
+  };
+
+  const loadAllAdminData = async () => {
+    setLoading(true);
+    setBannerError('');
+    try {
+      const [ovRes, plRes, ordRes, chRes, promoRes, bootRes] = await Promise.all([
+        api.getAdminOverview(),
+        api.getAdminPlans(),
+        api.getAdminOrders(),
+        api.getAdminChats(),
+        api.getAdminPromos(),
+        api.getBootstrap(),
+      ]);
+      setOverview(ovRes.overview);
+      setPlans(plRes.plans);
+      setOrders(ordRes.orders);
+      setChats(chRes.chats);
+      setPromos(promoRes.promos);
+      if (chRes.chats.length > 0 && !selectedThreadId) {
+        setSelectedThreadId(chRes.chats[0].id);
+      }
+      setSettingsForm(bootRes.settings);
+    } catch (err) {
+      setBannerError(err instanceof Error ? err.message : 'Unable to load admin dashboard data.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadAllAdminData();
+  }, []);
+
+  useEffect(() => {
+    if (activeModule !== 'chats') return;
+    const timer = window.setInterval(async () => {
+      try {
+        const res = await api.getAdminChats();
+        setChats(res.chats);
+      } catch {
+        // Ignore transient polling error
+      }
+    }, 4500);
+    return () => window.clearInterval(timer);
+  }, [activeModule]);
+
+  const notifySuccess = (msg: string) => {
+    setBannerSuccess(msg);
+    window.setTimeout(() => setBannerSuccess(''), 3500);
+  };
+
+  // Plan CRUD handlers
+  const openCreatePlanModal = () => {
+    setEditingPlanId(null);
+    setPlanTitle('');
+    setPlanSubtitle('');
+    setPlanCategory('popular');
+    setPlanPrice('45');
+    setPlanDuration('365');
+    setPlanChannels('12000');
+    setPlanVod('40000');
+    setPlanQuality('4K Ultra HD');
+    setPlanDevices('1');
+    setPlanImage(IMAGE_PRESETS[2].url);
+    setPlanFeaturesText(
+      'Stable year-round streaming\nAll Smart TVs & mobile apps\nRenewable directly in account',
+    );
+    setPlanActive(true);
+    setPlanModalOpen(true);
+  };
+
+  const openEditPlanModal = (plan: SubscriptionPlan) => {
+    setEditingPlanId(plan.id);
+    setPlanTitle(plan.title);
+    setPlanSubtitle(plan.subtitle);
+    setPlanCategory(plan.category);
+    setPlanPrice(String(plan.priceUsdt));
+    setPlanDuration(String(plan.durationDays));
+    setPlanChannels(String(plan.channelsCount));
+    setPlanVod(String(plan.vodCount));
+    setPlanQuality(plan.quality);
+    setPlanDevices(String(plan.devicesCount));
+    setPlanImage(plan.imageUrl);
+    setPlanFeaturesText(plan.features.join('\n'));
+    setPlanActive(plan.active);
+    setPlanModalOpen(true);
+  };
+
+  const handleSavePlan = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingPlan(true);
+    setBannerError('');
+    try {
+      const payload = {
+        title: planTitle,
+        subtitle: planSubtitle,
+        category: planCategory,
+        priceUsdt: Number(planPrice),
+        durationDays: Number(planDuration) || 365,
+        channelsCount: Number(planChannels) || 10000,
+        vodCount: Number(planVod) || 30000,
+        quality: planQuality,
+        devicesCount: Number(planDevices) || 1,
+        imageUrl: planImage,
+        features: planFeaturesText
+          .split('\n')
+          .map((s) => s.trim())
+          .filter(Boolean),
+        active: planActive,
+      };
+      if (editingPlanId) {
+        const res = await api.updateAdminPlan(editingPlanId, payload);
+        setPlans((prev) => prev.map((p) => (p.id === editingPlanId ? res.plan : p)));
+        notifySuccess('Plan updated successfully.');
+      } else {
+        const res = await api.createAdminPlan(payload);
+        setPlans((prev) => [res.plan, ...prev]);
+        notifySuccess('New subscription plan added.');
+      }
+      setPlanModalOpen(false);
+      onDataUpdated();
+    } catch (err) {
+      setBannerError(err instanceof Error ? err.message : 'Unable to save plan.');
+    } finally {
+      setSavingPlan(false);
+    }
+  };
+
+  const handleDeletePlan = async (id: string) => {
+    try {
+      await api.deleteAdminPlan(id);
+      setPlans((prev) => prev.filter((p) => p.id !== id));
+      onDataUpdated();
+      notifySuccess('Plan removed.');
+    } catch (err) {
+      setBannerError(err instanceof Error ? err.message : 'Unable to delete plan.');
+    }
+  };
+
+  // Order Verification handlers
+  const buildRandomPass = () => Math.random().toString(36).slice(2, 10);
+  const buildRandomCode = () => `SH-${Math.random().toString(36).slice(2, 10).toUpperCase()}`;
+
+  const openOrderModal = (order: ClientOrderView) => {
+    setSelectedOrder(order);
+    const qty = Math.max(1, order.quantity || 1);
+    const baseUser = `sp_${order.orderNumber.toLowerCase().replace('-', '')}`;
+    const existingList = order.accounts && order.accounts.length > 0 ? order.accounts : [];
+
+    const slots: Partial<AccountCredentials>[] = [];
+    for (let i = 0; i < qty; i += 1) {
+      const existing = existingList[i];
+      const suffix = qty > 1 ? `_${i + 1}` : '';
+      slots.push({
+        slotIndex: i + 1,
+        activationCode:
+          existing?.activationCode ||
+          (i === 0 && order.activationCode ? order.activationCode : buildRandomCode()),
+        xtreamHost:
+          existing?.xtreamHost ||
+          (i === 0 && order.xtreamHost ? order.xtreamHost : 'http://cdn.maxxstram-tv.com:8080'),
+        xtreamUser:
+          existing?.xtreamUser ||
+          (i === 0 && order.xtreamUser ? order.xtreamUser : `${baseUser}${suffix}`),
+        xtreamPass:
+          existing?.xtreamPass ||
+          (i === 0 && order.xtreamPass ? order.xtreamPass : buildRandomPass()),
+        m3uUrl: existing?.m3uUrl || (i === 0 ? order.m3uUrl || '' : ''),
+      });
+    }
+    setVerifyAccounts(slots);
+    setVerifyNote(order.adminNote || '');
+  };
+
+  const updateVerifyAccountSlot = (
+    idx: number,
+    field: keyof Omit<AccountCredentials, 'slotIndex'>,
+    value: string,
+  ) => {
+    setVerifyAccounts((prev) =>
+      prev.map((slot, i) => (i === idx ? { ...slot, [field]: value } : slot)),
+    );
+  };
+
+  const handleAutoFillAccounts = () => {
+    if (!selectedOrder) return;
+    const qty = Math.max(1, selectedOrder.quantity || 1);
+    const baseUser = `sp_${selectedOrder.orderNumber.toLowerCase().replace('-', '')}`;
+    const defaultHost = verifyAccounts[0]?.xtreamHost || 'http://cdn.maxxstram-tv.com:8080';
+    const nextSlots: Partial<AccountCredentials>[] = [];
+    for (let i = 0; i < qty; i += 1) {
+      const suffix = qty > 1 ? `_${i + 1}` : '';
+      nextSlots.push({
+        slotIndex: i + 1,
+        activationCode: buildRandomCode(),
+        xtreamHost: defaultHost,
+        xtreamUser: `${baseUser}${suffix}`,
+        xtreamPass: buildRandomPass(),
+        m3uUrl: '',
+      });
+    }
+    setVerifyAccounts(nextSlots);
+  };
+
+  const handleVerifyAction = async (action: 'approve' | 'reject') => {
+    if (!selectedOrder) return;
+    setVerifying(true);
+    setBannerError('');
+    try {
+      const primary = verifyAccounts[0];
+      const res = await api.verifyAdminOrder(selectedOrder.id, {
+        action,
+        activationCode: primary?.activationCode,
+        xtreamHost: primary?.xtreamHost,
+        xtreamUser: primary?.xtreamUser,
+        xtreamPass: primary?.xtreamPass,
+        m3uUrl: primary?.m3uUrl,
+        accounts: verifyAccounts,
+        adminNote: verifyNote,
+      });
+      setOrders((prev) => prev.map((o) => (o.id === res.order.id ? res.order : o)));
+      setSelectedOrder(null);
+      const ovRes = await api.getAdminOverview();
+      setOverview(ovRes.overview);
+      onDataUpdated();
+      notifySuccess(
+        action === 'approve'
+          ? 'Payment verified and subscription activated in customer account.'
+          : 'Order rejected and customer notified.',
+      );
+    } catch (err) {
+      setBannerError(err instanceof Error ? err.message : 'Unable to update order status.');
+    } finally {
+      setVerifying(false);
+    }
+  };
+
+  // Promo Codes & Storefront Banner handlers
+  const handleToggleBannerEnabled = async () => {
+    setTogglingBanner(true);
+    setBannerError('');
+    const nextVal = settingsForm.promoBannerEnabled === false;
+    try {
+      const res = await api.updateAdminSettings({
+        promoBannerEnabled: nextVal,
+        promoBannerTitle: settingsForm.promoBannerTitle || '',
+      });
+      setSettingsForm(res.settings);
+      onDataUpdated();
+      notifySuccess(
+        nextVal
+          ? 'Storefront promo card is now visible when active promo codes exist.'
+          : 'Storefront promo card is now hidden.',
+      );
+    } catch (err) {
+      setBannerError(err instanceof Error ? err.message : 'Unable to update promo banner.');
+    } finally {
+      setTogglingBanner(false);
+    }
+  };
+
+  const handleSaveBannerTitle = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setTogglingBanner(true);
+    setBannerError('');
+    try {
+      const res = await api.updateAdminSettings({
+        promoBannerEnabled: settingsForm.promoBannerEnabled !== false,
+        promoBannerTitle: settingsForm.promoBannerTitle || '',
+      });
+      setSettingsForm(res.settings);
+      onDataUpdated();
+      notifySuccess('Promo banner settings saved.');
+    } catch (err) {
+      setBannerError(err instanceof Error ? err.message : 'Unable to save promo banner title.');
+    } finally {
+      setTogglingBanner(false);
+    }
+  };
+
+  const handleCreatePromo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newPromoCode.trim()) return;
+    setSavingPromo(true);
+    setBannerError('');
+    try {
+      const res = await api.createAdminPromo({
+        code: newPromoCode.trim().toUpperCase(),
+        discountPercent: Number(newPromoPercent) || 10,
+        active: newPromoActive,
+      });
+      setPromos((prev) => [res.promo, ...prev]);
+      setNewPromoCode('');
+      setNewPromoPercent('15');
+      setNewPromoActive(true);
+      onDataUpdated();
+      notifySuccess(`Promo code ${res.promo.code} created.`);
+    } catch (err) {
+      setBannerError(err instanceof Error ? err.message : 'Unable to create promo code.');
+    } finally {
+      setSavingPromo(false);
+    }
+  };
+
+  const handleTogglePromoActive = async (promo: PromoCode) => {
+    setBannerError('');
+    try {
+      const res = await api.updateAdminPromo(promo.id, { active: !promo.active });
+      setPromos((prev) => prev.map((p) => (p.id === promo.id ? res.promo : p)));
+      onDataUpdated();
+      notifySuccess(
+        res.promo.active
+          ? `Promo code ${res.promo.code} activated.`
+          : `Promo code ${res.promo.code} disabled.`,
+      );
+    } catch (err) {
+      setBannerError(err instanceof Error ? err.message : 'Unable to update promo code.');
+    }
+  };
+
+  const handleDeletePromo = async (id: string) => {
+    setBannerError('');
+    try {
+      await api.deleteAdminPromo(id);
+      setPromos((prev) => prev.filter((p) => p.id !== id));
+      onDataUpdated();
+      notifySuccess('Promo code deleted.');
+    } catch (err) {
+      setBannerError(err instanceof Error ? err.message : 'Unable to delete promo code.');
+    }
+  };
+
+  // Settings handlers
+  const handleQrUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setSettingsForm((prev) => ({ ...prev, binanceQrImageUrl: reader.result as string }));
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSaveSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingSettings(true);
+    setBannerError('');
+    try {
+      const res = await api.updateAdminSettings(settingsForm);
+      setSettingsForm(res.settings);
+      onDataUpdated();
+      notifySuccess('Payment & Telegram settings saved.');
+    } catch (err) {
+      setBannerError(err instanceof Error ? err.message : 'Unable to save settings.');
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
+  const handleUpdateAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!accountCurrentPassword) {
+      setBannerError(t('admin.accountUpdateError') + ': Current password is required');
+      return;
+    }
+    setUpdatingAccount(true);
+    setBannerError('');
+    setBannerSuccess('');
+    try {
+      const res = await api.updateAccount({
+        name: accountName,
+        email: accountEmail,
+        currentPassword: accountCurrentPassword,
+        newPassword: accountNewPassword || undefined,
+      });
+      
+      // Update token if provided
+      if (res.token) {
+        setAuthToken(res.token);
+      }
+      
+      // Clear password fields
+      setAccountCurrentPassword('');
+      setAccountNewPassword('');
+      
+      notifySuccess(t('admin.accountUpdateSuccess'));
+      onDataUpdated();
+    } catch (err) {
+      setBannerError(err instanceof Error ? err.message : t('admin.accountUpdateError'));
+    } finally {
+      setUpdatingAccount(false);
+    }
+  };
+
+  // Support Chat handlers
+  const handleSelectThread = async (threadId: string) => {
+    setSelectedThreadId(threadId);
+    const found = chats.find((c) => c.id === threadId);
+    if (found && found.unreadByAdmin > 0) {
+      try {
+        await api.markAdminChatRead(threadId);
+        setChats((prev) =>
+          prev.map((c) => (c.id === threadId ? { ...c, unreadByAdmin: 0 } : c)),
+        );
+      } catch {
+        // Ignore
+      }
+    }
+  };
+
+  const handleSendReply = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedThreadId || !replyText.trim()) return;
+    setSendingReply(true);
+    try {
+      const res = await api.replyAdminChat(selectedThreadId, replyText.trim());
+      setChats((prev) => prev.map((c) => (c.id === res.thread.id ? res.thread : c)));
+      setReplyText('');
+    } catch (err) {
+      setBannerError(err instanceof Error ? err.message : 'Unable to send reply.');
+    } finally {
+      setSendingReply(false);
+    }
+  };
+
+  const filteredOrders = orders.filter((o) =>
+    orderFilter === 'all' ? true : o.status === orderFilter,
+  );
+  const totalUnreadChats = chats.reduce((sum, c) => sum + c.unreadByAdmin, 0);
+  const selectedThread = chats.find((c) => c.id === selectedThreadId) || null;
+
+  const navItems: { id: AdminModule; label: string; icon: React.ReactNode; badge?: number }[] = [
+    { id: 'overview', label: t('admin.navOverview'), icon: <BarChart3 className="h-4 w-4" /> },
+    { id: 'plans', label: t('admin.navPlans'), icon: <Package className="h-4 w-4" /> },
+    {
+      id: 'orders',
+      label: t('admin.navOrders'),
+      icon: <CreditCard className="h-4 w-4" />,
+      badge: overview?.subscriptions.pendingCount || 0,
+    },
+    {
+      id: 'chats',
+      label: t('admin.navChats'),
+      icon: <MessageSquare className="h-4 w-4" />,
+      badge: totalUnreadChats,
+    },
+    {
+      id: 'promos',
+      label: t('admin.navPromos'),
+      icon: <Tag className="h-4 w-4" />,
+      badge: promos.filter((p) => p.active).length,
+    },
+    { id: 'settings', label: t('admin.navSettings'), icon: <Settings className="h-4 w-4" /> },
+  ];
+
+  const maxDailyVisitors = Math.max(
+    1,
+    ...(overview?.visitors.dailySeries.map((d) => d.count) || [1]),
+  );
+
+  return (
+    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#FAFAFA] text-[#111827] flex flex-col lg:flex-row">
+      {/* Sidebar */}
+      <aside className="w-full lg:w-[272px] shrink-0 border-b lg:border-b-0 lg:border-e border-zinc-200 bg-white flex flex-col justify-between">
+        <div className="min-w-0">
+          <div className="border-b border-zinc-200 px-3.5 sm:px-4 py-3 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <BrandMark brandName={settingsForm.brandName} size="sm" />
+              <div className="border-s border-zinc-200 ps-2.5 min-w-0">
+                <p className="text-[11px] font-semibold text-blue-700 leading-tight">{t('admin.console')}</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={onBackToStore}
+                className="inline-flex h-8 items-center gap-1 rounded-lg border border-zinc-200 px-2.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 whitespace-nowrap"
+              >
+                {isRtl ? <ArrowRight className="h-3.5 w-3.5" /> : <ArrowLeft className="h-3.5 w-3.5" />}
+                <span>{t('admin.store')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={onLogout}
+                aria-label={t('admin.signOut')}
+                className="lg:hidden inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 text-zinc-700 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 transition-colors"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+
+          <nav className="p-2.5 sm:p-3 flex lg:flex-col overflow-x-auto gap-1.5 lg:gap-1 max-w-full">
+            {navItems.map((item) => {
+              const active = activeModule === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveModule(item.id)}
+                  className={`flex items-center justify-between gap-2.5 sm:gap-3 rounded-xl px-3 sm:px-3.5 py-2 sm:py-2.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                    active
+                      ? 'bg-blue-700 text-white'
+                      : 'text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900'
+                  }`}
+                >
+                  <span className="flex items-center gap-2">
+                    {item.icon}
+                    <span>{item.label}</span>
+                  </span>
+                  {item.badge !== undefined && item.badge > 0 && (
+                    <span
+                      className={`rounded-md px-1.5 py-0.5 font-mono text-[11px] tabular-nums ${
+                        active ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-800'
+                      }`}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        <div className="hidden lg:block border-t border-zinc-200 p-4 space-y-3">
+          <div className="text-xs">
+            <p className="font-semibold text-zinc-900 truncate">{user.name}</p>
+            <p className="font-mono text-[11px] text-zinc-500 truncate">{user.email}</p>
+          </div>
+          <button
+            type="button"
+            onClick={onLogout}
+            className="w-full inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-zinc-200 text-xs font-semibold text-zinc-700 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 transition-colors"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            <span>{t('admin.signOut')}</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Content */}
+      <div className="flex-1 min-w-0 w-full flex flex-col">
+        {/* Top Bar Contract */}
+        <header className="border-b border-zinc-200 bg-white px-4 sm:px-6 py-3 sm:py-4 flex flex-wrap items-center justify-between gap-2.5 sm:gap-4">
+          <div className="text-xs text-zinc-500 min-w-0 truncate">
+            {t('admin.breadcrumbPrefix')} /{' '}
+            <span className="font-semibold text-zinc-900">
+              {navItems.find((n) => n.id === activeModule)?.label}
+            </span>
+          </div>
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+            <LanguageSwitcher />
+            <button
+              type="button"
+              onClick={loadAllAdminData}
+              className="inline-flex h-9 sm:h-10 items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-2.5 sm:px-3 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 whitespace-nowrap"
+            >
+              <RefreshCw className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden sm:inline">{t('admin.refreshData')}</span>
+            </button>
+          </div>
+        </header>
+
+        <main className="flex-1 w-full min-w-0 p-4 sm:p-6 space-y-6 max-w-[1200px]">
+          {bannerError && (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+              {bannerError}
+            </div>
+          )}
+          {bannerSuccess && (
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+              {bannerSuccess}
+            </div>
+          )}
+
+          {loading && !overview ? (
+            <div className="rounded-2xl border border-zinc-200 bg-white p-12 text-center text-sm text-zinc-500">
+              {t('admin.loading')}
+            </div>
+          ) : (
+            <>
+              {/* MODULE 1: ANALYTICS & VISITORS */}
+              {activeModule === 'overview' && overview && (
+                <div className="space-y-6">
+                  <div>
+                    <h2 className="font-display text-xl font-bold text-zinc-900">
+                      {t('admin.overviewTitle')}
+                    </h2>
+                    <p className="text-xs text-zinc-500 mt-1">{t('admin.overviewDesc')}</p>
+                  </div>
+
+                  {/* Visitors KPIs */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div className="rounded-2xl border border-zinc-200 bg-white p-5">
+                      <p className="text-xs text-zinc-500">{t('admin.visitorsToday')}</p>
+                      <p className="mt-2 font-mono text-3xl font-bold text-zinc-900 tabular-nums">
+                        {overview.visitors.today.toLocaleString()}
+                      </p>
+                    </div>
+                    <div className="rounded-2xl border border-zinc-200 bg-white p-5">
+                      <p className="text-xs text-zinc-500">{t('admin.visitorsMonth')}</p>
+                      <p className="mt-2 font-mono text-3xl font-bold text-zinc-900 tabular-nums">
+                        {overview.visitors.thisMonth.toLocaleString()}
+                      </p>
+                    </div>
+                    <div className="rounded-2xl border border-zinc-200 bg-white p-5">
+                      <p className="text-xs text-zinc-500">{t('admin.visitorsYear')}</p>
+                      <p className="mt-2 font-mono text-3xl font-bold text-zinc-900 tabular-nums">
+                        {overview.visitors.thisYear.toLocaleString()}
+                      </p>
+                    </div>
+                    <div className="rounded-2xl border border-zinc-200 bg-white p-5">
+                      <p className="text-xs text-zinc-500">{t('admin.totalRevenue')}</p>
+                      <p className="mt-2 font-mono text-3xl font-bold text-blue-700 tabular-nums">
+                        ${overview.subscriptions.totalRevenueUsdt.toLocaleString()}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Subscription Status KPIs */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div className="rounded-2xl border border-zinc-200 bg-white p-5 flex items-center justify-between">
+                      <div>
+                        <p className="text-xs text-zinc-500">{t('admin.totalSold')}</p>
+                        <p className="mt-1.5 font-mono text-2xl font-bold text-zinc-900 tabular-nums">
+                          {overview.subscriptions.totalSold}
+                        </p>
+                      </div>
+                      <span className="text-xs font-semibold text-zinc-500">
+                        {t('admin.confirmed')}
+                      </span>
+                    </div>
+                    <div className="rounded-2xl border border-zinc-200 bg-white p-5 flex items-center justify-between">
+                      <div>
+                        <p className="text-xs text-zinc-500">{t('admin.pendingVerification')}</p>
+                        <p className="mt-1.5 font-mono text-2xl font-bold text-amber-600 tabular-nums">
+                          {overview.subscriptions.pendingCount}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setActiveModule('orders')}
+                        className="text-xs font-semibold text-blue-700 hover:underline"
+                      >
+                        {t('admin.reviewNow')}
+                      </button>
+                    </div>
+                    <div className="rounded-2xl border border-zinc-200 bg-white p-5 flex items-center justify-between">
+                      <div>
+                        <p className="text-xs text-zinc-500">{t('admin.activeSubscriptions')}</p>
+                        <p className="mt-1.5 font-mono text-2xl font-bold text-emerald-700 tabular-nums">
+                          {overview.subscriptions.activeCount}
+                        </p>
+                      </div>
+                      <span className="text-xs font-semibold text-emerald-700">
+                        {t('admin.liveNow')}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Daily & Monthly Visitors Charts */}
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                    <div className="lg:col-span-8 rounded-2xl border border-zinc-200 bg-white p-6 space-y-5">
+                      <div className="flex items-center justify-between">
+                        <h3 className="font-display text-base font-bold text-zinc-900">
+                          {t('admin.dailyVisitorsTitle')}
+                        </h3>
+                        <span className="text-xs text-zinc-500 font-mono tabular-nums">
+                          {t('admin.peak', { count: maxDailyVisitors })}
+                        </span>
+                      </div>
+                      <div className="flex items-end gap-2 h-48 pt-4 border-b border-zinc-100">
+                        {overview.visitors.dailySeries.map((item) => {
+                          const heightPct = Math.max(
+                            8,
+                            Math.round((item.count / maxDailyVisitors) * 100),
+                          );
+                          return (
+                            <div
+                              key={item.date}
+                              className="flex-1 flex flex-col items-center justify-end gap-2 h-full group"
+                            >
+                              <span className="text-[10px] font-mono text-zinc-500 opacity-0 group-hover:opacity-100 transition-opacity tabular-nums">
+                                {item.count}
+                              </span>
+                              <div
+                                className="w-full rounded-t-md bg-blue-700/85 hover:bg-blue-700 transition-colors"
+                                style={{ height: `${heightPct}%` }}
+                                title={`${item.date}: ${item.count}`}
+                              />
+                            </div>
+                          );
+                        })}
+                      </div>
+                      <div className="flex justify-between text-[10px] font-mono text-zinc-400">
+                        <span>{overview.visitors.dailySeries[0]?.date}</span>
+                        <span>
+                          {
+                            overview.visitors.dailySeries[overview.visitors.dailySeries.length - 1]
+                              ?.date
+                          }
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="lg:col-span-4 rounded-2xl border border-zinc-200 bg-white p-6 space-y-4">
+                      <h3 className="font-display text-base font-bold text-zinc-900">
+                        {t('admin.monthlySummaryTitle')}
+                      </h3>
+                      <div className="space-y-3">
+                        {overview.visitors.monthlySeries.map((m) => (
+                          <div
+                            key={m.month}
+                            className="flex items-center justify-between border-b border-zinc-100 pb-2 text-sm"
+                          >
+                            <span className="font-mono text-xs text-zinc-600">{m.month}</span>
+                            <span className="font-mono font-bold text-zinc-900 tabular-nums">
+                              {t('admin.visitsCount', { count: m.count.toLocaleString() })}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* MODULE 2: SUBSCRIPTION CATALOG MANAGEMENT */}
+              {activeModule === 'plans' && (
+                <div className="space-y-5">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                      <h2 className="font-display text-xl font-bold text-zinc-900">
+                        {t('admin.plansTitle')}
+                      </h2>
+                      <p className="text-xs text-zinc-500 mt-1">{t('admin.plansDesc')}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={openCreatePlanModal}
+                      className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-blue-700 px-5 text-xs font-semibold text-white hover:bg-blue-800 transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <Plus className="h-4 w-4" />
+                      <span>{t('admin.addNewPlan')}</span>
+                    </button>
+                  </div>
+
+                  <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white">
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-start text-sm">
+                        <thead className="border-b border-zinc-200 bg-zinc-50 text-xs font-semibold text-zinc-600">
+                          <tr>
+                            <th className="px-4 py-3 text-start">{t('admin.colPlan')}</th>
+                            <th className="px-4 py-3 text-start">{t('admin.colCategory')}</th>
+                            <th className="px-4 py-3 text-start">{t('admin.colPrice')}</th>
+                            <th className="px-4 py-3 text-start">{t('admin.colChannelsVod')}</th>
+                            <th className="px-4 py-3 text-start">{t('admin.colSales')}</th>
+                            <th className="px-4 py-3 text-start">{t('admin.colStatus')}</th>
+                            <th className="px-4 py-3 text-end">{t('admin.colActions')}</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-zinc-100">
+                          {plans.map((rawPlan) => {
+                            const localized = translatePlan(rawPlan);
+                            return (
+                              <tr key={rawPlan.id} className="hover:bg-zinc-50/70">
+                                <td className="px-4 py-3">
+                                  <div className="flex items-center gap-3">
+                                    <img
+                                      src={rawPlan.imageUrl}
+                                      alt={localized.title}
+                                      referrerPolicy="no-referrer"
+                                      className="h-10 w-14 rounded-lg border border-zinc-200 object-cover shrink-0"
+                                    />
+                                    <div className="min-w-0">
+                                      <p className="font-semibold text-zinc-900 truncate max-w-[220px]">
+                                        {localized.title}
+                                      </p>
+                                      <p className="text-xs text-zinc-500">{localized.quality}</p>
+                                    </div>
+                                  </div>
+                                </td>
+                                <td className="px-4 py-3 text-xs font-medium text-zinc-700 whitespace-nowrap">
+                                  {categoryName(rawPlan.category)}
+                                </td>
+                                <td className="px-4 py-3 font-mono font-bold text-zinc-900 tabular-nums whitespace-nowrap">
+                                  ${rawPlan.priceUsdt}
+                                </td>
+                                <td className="px-4 py-3 font-mono text-xs text-zinc-600 tabular-nums whitespace-nowrap">
+                                  +{rawPlan.channelsCount.toLocaleString()} / +
+                                  {rawPlan.vodCount.toLocaleString()}
+                                </td>
+                                <td className="px-4 py-3 font-mono text-xs font-semibold text-zinc-900 tabular-nums">
+                                  {rawPlan.salesCount}
+                                </td>
+                                <td className="px-4 py-3 text-xs whitespace-nowrap">
+                                  <span
+                                    className={`font-semibold ${
+                                      rawPlan.active ? 'text-emerald-700' : 'text-zinc-400'
+                                    }`}
+                                  >
+                                    {rawPlan.active ? t('admin.visible') : t('admin.hidden')}
+                                  </span>
+                                </td>
+                                <td className="px-4 py-3 text-end whitespace-nowrap">
+                                  <div className="inline-flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => openEditPlanModal(rawPlan)}
+                                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"
+                                      aria-label={t('admin.editPlanTitle')}
+                                    >
+                                      <Edit3 className="h-3.5 w-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDeletePlan(rawPlan.id)}
+                                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 text-zinc-600 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200"
+                                      aria-label="Delete"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* MODULE 3: PAYMENT VERIFICATION & ORDERS */}
+              {activeModule === 'orders' && (
+                <div className="space-y-5">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                      <h2 className="font-display text-xl font-bold text-zinc-900">
+                        {t('admin.ordersTitle')}
+                      </h2>
+                      <p className="text-xs text-zinc-500 mt-1">{t('admin.ordersDesc')}</p>
+                    </div>
+
+                    <div className="w-full sm:w-auto flex flex-wrap items-center gap-1 rounded-xl bg-zinc-200/60 p-1">
+                      {(
+                        [
+                          { id: 'all', label: t('admin.filterAll') },
+                          { id: 'pending', label: t('admin.filterPending') },
+                          { id: 'active', label: t('admin.filterActive') },
+                          { id: 'rejected', label: t('admin.filterRejected') },
+                        ] as const
+                      ).map((tab) => (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setOrderFilter(tab.id)}
+                          className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                            orderFilter === tab.id
+                              ? 'bg-white text-zinc-900 shadow-sm'
+                              : 'text-zinc-600 hover:text-zinc-900'
+                          }`}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {filteredOrders.length === 0 ? (
+                    <div className="rounded-2xl border border-zinc-200 bg-white p-10 text-center text-sm text-zinc-500">
+                      {t('admin.noOrdersFilter')}
+                    </div>
+                  ) : (
+                    <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white">
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-start text-sm">
+                          <thead className="border-b border-zinc-200 bg-zinc-50 text-xs font-semibold text-zinc-600">
+                            <tr>
+                              <th className="px-4 py-3 text-start">{t('admin.colOrderNum')}</th>
+                              <th className="px-4 py-3 text-start">{t('admin.colCustomer')}</th>
+                              <th className="px-4 py-3 text-start">{t('admin.colPlan')}</th>
+                              <th className="px-4 py-3 text-start">{t('admin.colAmount')}</th>
+                              <th className="px-4 py-3 text-start">{t('admin.colTxId')}</th>
+                              <th className="px-4 py-3 text-start">{t('admin.colStatus')}</th>
+                              <th className="px-4 py-3 text-end">{t('admin.colVerify')}</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-zinc-100">
+                            {filteredOrders.map((order) => (
+                              <tr key={order.id} className="hover:bg-zinc-50/70">
+                                <td className="px-4 py-3 font-mono text-xs font-bold text-zinc-900 whitespace-nowrap">
+                                  {order.orderNumber}
+                                  {order.isRenewal && (
+                                    <span className="ms-1.5 text-[11px] font-sans font-medium text-blue-700">
+                                      {t('admin.renewalTag')}
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="px-4 py-3">
+                                  <p className="font-semibold text-zinc-900 text-xs">
+                                    {order.userName}
+                                  </p>
+                                  <p className="font-mono text-[11px] text-zinc-500">
+                                    {order.userEmail}
+                                  </p>
+                                </td>
+                                <td className="px-4 py-3 text-xs text-zinc-800">
+                                  <span>{order.planTitle}</span>
+                                  {(order.quantity || 1) > 1 && (
+                                    <span className="ms-1.5 inline-flex items-center rounded bg-blue-50 border border-blue-200 px-1.5 py-0.5 font-mono text-[10px] font-bold text-blue-700">
+                                      x{order.quantity}
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="px-4 py-3 font-mono text-xs font-bold text-zinc-900 tabular-nums">
+                                  <span>${order.amountUsdt}</span>
+                                  {order.promoCode && (
+                                    <span className="block text-[10px] font-semibold text-emerald-700">
+                                      {order.promoCode} (-{order.discountPercent || 0}%)
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="px-4 py-3 font-mono text-xs text-zinc-600">
+                                  {order.binanceTxId}
+                                </td>
+                                <td className="px-4 py-3 text-xs font-semibold whitespace-nowrap">
+                                  {order.status === 'pending' && (
+                                    <span className="text-amber-700">
+                                      {t('admin.filterPending')}
+                                    </span>
+                                  )}
+                                  {order.status === 'active' && (
+                                    <span className="text-emerald-700">
+                                      {t('admin.filterActive')}
+                                    </span>
+                                  )}
+                                  {order.status === 'rejected' && (
+                                    <span className="text-rose-700">
+                                      {t('admin.filterRejected')}
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="px-4 py-3 text-end whitespace-nowrap">
+                                  <button
+                                    type="button"
+                                    onClick={() => openOrderModal(order)}
+                                    className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-blue-700 px-3 text-xs font-semibold text-white hover:bg-blue-800 transition-colors"
+                                  >
+                                    <Eye className="h-3.5 w-3.5" />
+                                    <span>
+                                      {order.status === 'pending'
+                                        ? t('admin.inspectActivate')
+                                        : t('admin.details')}
+                                    </span>
+                                  </button>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* MODULE 4: CLIENT SUPPORT & ISSUES CHAT */}
+              {activeModule === 'chats' && (
+                <div className="space-y-4">
+                  <div>
+                    <h2 className="font-display text-xl font-bold text-zinc-900">
+                      {t('admin.chatsTitle')}
+                    </h2>
+                    <p className="text-xs text-zinc-500 mt-1">{t('admin.chatsDesc')}</p>
+                  </div>
+
+                  <div className="grid grid-cols-1 lg:grid-cols-12 rounded-2xl border border-zinc-200 bg-white overflow-hidden min-h-[520px]">
+                    {/* Threads List */}
+                    <div className="lg:col-span-4 border-b lg:border-b-0 lg:border-e border-zinc-200 divide-y divide-zinc-100 max-h-[520px] overflow-y-auto">
+                      {chats.length === 0 ? (
+                        <div className="p-6 text-center text-xs text-zinc-500">
+                          {t('admin.noChats')}
+                        </div>
+                      ) : (
+                        chats.map((thread) => {
+                          const isSelected = thread.id === selectedThreadId;
+                          const lastMsg = thread.messages[thread.messages.length - 1];
+                          return (
+                            <button
+                              key={thread.id}
+                              type="button"
+                              onClick={() => handleSelectThread(thread.id)}
+                              className={`w-full text-start p-4 transition-colors ${
+                                isSelected ? 'bg-blue-50/70' : 'hover:bg-zinc-50'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-bold text-zinc-900 truncate">
+                                  {thread.visitorName}
+                                </span>
+                                {thread.unreadByAdmin > 0 && (
+                                  <span className="rounded-md bg-blue-700 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white tabular-nums">
+                                    {thread.unreadByAdmin}
+                                  </span>
+                                )}
+                              </div>
+                              {thread.visitorEmail && (
+                                <p className="text-[11px] font-mono text-zinc-500 truncate mt-0.5">
+                                  {thread.visitorEmail}
+                                </p>
+                              )}
+                              <p className="mt-1 text-xs text-zinc-600 truncate">
+                                {lastMsg ? lastMsg.text : t('admin.startedNewChat')}
+                              </p>
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+
+                    {/* Active Conversation */}
+                    <div className="lg:col-span-8 flex flex-col">
+                      {!selectedThread ? (
+                        <div className="flex-1 flex items-center justify-center p-8 text-sm text-zinc-500">
+                          {t('admin.selectChatPrompt')}
+                        </div>
+                      ) : (
+                        <>
+                          <div className="border-b border-zinc-200 px-5 py-3.5 flex items-center justify-between bg-zinc-50/60">
+                            <div>
+                              <p className="text-sm font-bold text-zinc-900">
+                                {selectedThread.visitorName}
+                              </p>
+                              <p className="text-[11px] text-zinc-500 font-mono">
+                                {selectedThread.visitorEmail || t('admin.websiteVisitor')}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex-1 overflow-y-auto p-5 space-y-3 bg-[#FAFAFA] max-h-[380px]">
+                            {selectedThread.messages.map((m) => {
+                              const isAdmin = m.senderRole === 'admin';
+                              return (
+                                <div
+                                  key={m.id}
+                                  className={`flex flex-col ${isAdmin ? 'items-end' : 'items-start'}`}
+                                >
+                                  <span className="text-[11px] text-zinc-500 mb-1">
+                                    {isAdmin ? t('admin.youAdmin') : m.senderName}
+                                  </span>
+                                  <div
+                                    className={`max-w-[80%] rounded-2xl px-4 py-2.5 text-sm ${
+                                      isAdmin
+                                        ? 'bg-blue-700 text-white rounded-te-sm'
+                                        : 'bg-white border border-zinc-200 text-zinc-900 rounded-ts-sm'
+                                    }`}
+                                  >
+                                    {m.text}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+
+                          <form
+                            onSubmit={handleSendReply}
+                            className="border-t border-zinc-200 p-3 sm:p-4 bg-white flex items-center gap-2 sm:gap-3"
+                          >
+                            <input
+                              type="text"
+                              value={replyText}
+                              onChange={(e) => setReplyText(e.target.value)}
+                              placeholder={t('admin.replyPlaceholder')}
+                              className="min-w-0 flex-1 rounded-xl border border-zinc-300 px-3 sm:px-4 py-2.5 text-sm text-zinc-900 focus:border-blue-700 focus:outline-none"
+                            />
+                            <button
+                              type="submit"
+                              disabled={sendingReply || !replyText.trim()}
+                              className="inline-flex h-10 items-center gap-1.5 sm:gap-2 rounded-xl bg-blue-700 px-3.5 sm:px-5 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-50 shrink-0"
+                            >
+                              <Send className="h-3.5 w-3.5 shrink-0" />
+                              <span>{t('chat.send')}</span>
+                            </button>
+                          </form>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* MODULE 5: PROMO CODES & STOREFRONT BANNER */}
+              {activeModule === 'promos' && (
+                <div className="space-y-6">
+                  <div>
+                    <h2 className="font-display text-xl font-bold text-zinc-900">
+                      {t('admin.promosTitle')}
+                    </h2>
+                    <p className="text-xs text-zinc-500 mt-1">{t('admin.promosDesc')}</p>
+                  </div>
+
+                  {/* Storefront Outer Floating Promo Card Toggle */}
+                  <div className="rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6 space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div className="min-w-0">
+                        <h3 className="font-display text-base font-bold text-zinc-900">
+                          {t('admin.promoBannerControlTitle')}
+                        </h3>
+                        <p className="mt-1 text-xs text-zinc-600">
+                          {settingsForm.promoBannerEnabled !== false
+                            ? t('admin.promoBannerVisible')
+                            : t('admin.promoBannerHidden')}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={togglingBanner}
+                        onClick={handleToggleBannerEnabled}
+                        className={`inline-flex h-10 items-center justify-center gap-2 rounded-xl px-4 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                          settingsForm.promoBannerEnabled !== false
+                            ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                            : 'border border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-100'
+                        } disabled:opacity-50`}
+                      >
+                        {settingsForm.promoBannerEnabled !== false ? (
+                          <>
+                            <ToggleRight className="h-4 w-4 shrink-0" />
+                            <span>{t('admin.promoBannerToggleOff')}</span>
+                          </>
+                        ) : (
+                          <>
+                            <ToggleLeft className="h-4 w-4 shrink-0" />
+                            <span>{t('admin.promoBannerToggleOn')}</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+
+                    <form
+                      onSubmit={handleSaveBannerTitle}
+                      className="flex flex-col sm:flex-row items-stretch sm:items-end gap-3 pt-3 border-t border-zinc-100"
+                    >
+                      <div className="flex-1 min-w-0">
+                        <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                          {t('admin.promoBannerCustomTitle')}
+                        </label>
+                        <input
+                          type="text"
+                          value={settingsForm.promoBannerTitle || ''}
+                          onChange={(e) =>
+                            setSettingsForm((p) => ({ ...p, promoBannerTitle: e.target.value }))
+                          }
+                          placeholder={t('admin.promoBannerCustomPlaceholder')}
+                          className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm text-zinc-900 focus:border-blue-700 focus:outline-none"
+                        />
+                      </div>
+                      <button
+                        type="submit"
+                        disabled={togglingBanner}
+                        className="inline-flex h-10 items-center justify-center rounded-xl bg-blue-700 px-5 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-50 whitespace-nowrap shrink-0"
+                      >
+                        {t('admin.promoBannerSaveBtn')}
+                      </button>
+                    </form>
+                  </div>
+
+                  {/* Create Promo Code */}
+                  <form
+                    onSubmit={handleCreatePromo}
+                    className="rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6 space-y-4"
+                  >
+                    <h3 className="font-display text-base font-bold text-zinc-900">
+                      {t('admin.promoCreateTitle')}
+                    </h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                      <div className="sm:col-span-5">
+                        <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                          {t('admin.promoCodeInputLabel')}
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={newPromoCode}
+                          onChange={(e) =>
+                            setNewPromoCode(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ''))
+                          }
+                          placeholder="MAXX20"
+                          className="w-full rounded-lg border border-zinc-300 px-3 py-2.5 text-sm font-mono uppercase text-zinc-900 focus:border-blue-700 focus:outline-none"
+                        />
+                      </div>
+                      <div className="sm:col-span-3">
+                        <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                          {t('admin.promoPercentLabel')}
+                        </label>
+                        <input
+                          type="number"
+                          min="1"
+                          max="90"
+                          required
+                          value={newPromoPercent}
+                          onChange={(e) => setNewPromoPercent(e.target.value)}
+                          className="w-full rounded-lg border border-zinc-300 px-3 py-2.5 text-sm font-mono text-zinc-900 focus:border-blue-700 focus:outline-none"
+                        />
+                      </div>
+                      <div className="sm:col-span-4 flex items-center justify-between gap-3">
+                        <label className="inline-flex items-center gap-2 text-xs font-semibold text-zinc-700">
+                          <input
+                            type="checkbox"
+                            checked={newPromoActive}
+                            onChange={(e) => setNewPromoActive(e.target.checked)}
+                            className="h-4 w-4 rounded border-zinc-300 text-blue-700"
+                          />
+                          <span>{t('admin.promoActiveCheck')}</span>
+                        </label>
+                        <button
+                          type="submit"
+                          disabled={savingPromo || !newPromoCode.trim()}
+                          className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-blue-700 px-4 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-50 whitespace-nowrap shrink-0"
+                        >
+                          <Plus className="h-4 w-4" />
+                          <span>{t('admin.promoCreateBtn')}</span>
+                        </button>
+                      </div>
+                    </div>
+                  </form>
+
+                  {/* Promo Codes List */}
+                  {promos.length === 0 ? (
+                    <div className="rounded-2xl border border-zinc-200 bg-white p-10 text-center text-sm text-zinc-500">
+                      {t('admin.promoEmpty')}
+                    </div>
+                  ) : (
+                    <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white">
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-start text-sm">
+                          <thead className="border-b border-zinc-200 bg-zinc-50 text-xs font-semibold text-zinc-600">
+                            <tr>
+                              <th className="px-4 py-3 text-start">{t('admin.promoColCode')}</th>
+                              <th className="px-4 py-3 text-start">{t('admin.promoColDiscount')}</th>
+                              <th className="px-4 py-3 text-start">{t('admin.promoColUses')}</th>
+                              <th className="px-4 py-3 text-start">{t('admin.promoColStatus')}</th>
+                              <th className="px-4 py-3 text-end">{t('admin.colActions')}</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-zinc-100">
+                            {promos.map((promo) => (
+                              <tr key={promo.id} className="hover:bg-zinc-50/70">
+                                <td className="px-4 py-3 font-mono text-xs font-extrabold text-zinc-900 whitespace-nowrap">
+                                  {promo.code}
+                                </td>
+                                <td className="px-4 py-3 font-mono text-xs font-bold text-emerald-700 whitespace-nowrap">
+                                  -{promo.discountPercent}%
+                                </td>
+                                <td className="px-4 py-3 font-mono text-xs text-zinc-600 tabular-nums">
+                                  {promo.usageCount}
+                                </td>
+                                <td className="px-4 py-3 text-xs whitespace-nowrap">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleTogglePromoActive(promo)}
+                                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                                      promo.active
+                                        ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                                        : 'border-zinc-200 bg-zinc-100 text-zinc-600 hover:bg-zinc-200'
+                                    }`}
+                                  >
+                                    {promo.active ? (
+                                      <ToggleRight className="h-3.5 w-3.5" />
+                                    ) : (
+                                      <ToggleLeft className="h-3.5 w-3.5" />
+                                    )}
+                                    <span>
+                                      {promo.active
+                                        ? t('admin.promoStatusActive')
+                                        : t('admin.promoStatusDisabled')}
+                                    </span>
+                                  </button>
+                                </td>
+                                <td className="px-4 py-3 text-end whitespace-nowrap">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeletePromo(promo.id)}
+                                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 text-zinc-600 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200"
+                                    aria-label="Delete promo"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* MODULE 6: PLATFORM & BINANCE SETTINGS */}
+              {activeModule === 'settings' && (
+                <div className="space-y-6">
+                  {/* Account Settings Section */}
+                  <form onSubmit={handleUpdateAccount} className="space-y-4">
+                    <div>
+                      <h2 className="font-display text-xl font-bold text-zinc-900">
+                        {t('admin.accountSettingsTitle')}
+                      </h2>
+                      <p className="text-xs text-zinc-500 mt-1">{t('admin.accountSettingsDesc')}</p>
+                    </div>
+
+                    <div className="rounded-2xl border border-zinc-200 bg-white p-6">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                          <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                            {t('admin.accountNameLabel')}
+                          </label>
+                          <input
+                            type="text"
+                            value={accountName}
+                            onChange={(e) => setAccountName(e.target.value)}
+                            required
+                            className="w-full rounded-lg border border-zinc-300 px-3 py-2.5 text-sm text-zinc-900 focus:border-blue-700 focus:outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                            {t('admin.accountEmailLabel')}
+                          </label>
+                          <input
+                            type="email"
+                            value={accountEmail}
+                            onChange={(e) => setAccountEmail(e.target.value)}
+                            required
+                            className="w-full rounded-lg border border-zinc-300 px-3 py-2.5 text-sm font-mono text-zinc-900 focus:border-blue-700 focus:outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                            {t('admin.accountCurrentPasswordLabel')} *
+                          </label>
+                          <input
+                            type="password"
+                            value={accountCurrentPassword}
+                            onChange={(e) => setAccountCurrentPassword(e.target.value)}
+                            required
+                            className="w-full rounded-lg border border-zinc-300 px-3 py-2.5 text-sm text-zinc-900 focus:border-blue-700 focus:outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                            {t('admin.accountNewPasswordLabel')}
+                          </label>
+                          <input
+                            type="password"
+                            value={accountNewPassword}
+                            onChange={(e) => setAccountNewPassword(e.target.value)}
+                            placeholder={t('admin.accountNewPasswordPlaceholder')}
+                            className="w-full rounded-lg border border-zinc-300 px-3 py-2.5 text-sm text-zinc-900 focus:border-blue-700 focus:outline-none"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="pt-4">
+                        <button
+                          type="submit"
+                          disabled={updatingAccount}
+                          className="inline-flex h-11 items-center justify-center rounded-xl bg-blue-700 px-6 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
+                        >
+                          {updatingAccount ? t('admin.accountUpdating') : t('admin.accountUpdateBtn')}
+                        </button>
+                      </div>
+                    </div>
+                  </form>
+
+                  {/* Platform Settings Section */}
+                  <form onSubmit={handleSaveSettings} className="space-y-4">
+                  <div>
+                    <h2 className="font-display text-xl font-bold text-zinc-900">
+                      {t('admin.settingsTitle')}
+                    </h2>
+                    <p className="text-xs text-zinc-500 mt-1">{t('admin.settingsDesc')}</p>
+                  </div>
+
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 rounded-2xl border border-zinc-200 bg-white p-6">
+                    <div className="lg:col-span-8 space-y-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                          <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                            {t('admin.brandNameLabel')}
+                          </label>
+                          <input
+                            type="text"
+                            value={settingsForm.brandName}
+                            onChange={(e) =>
+                              setSettingsForm((p) => ({ ...p, brandName: e.target.value }))
+                            }
+                            className="w-full rounded-lg border border-zinc-300 px-3 py-2.5 text-sm text-zinc-900 focus:border-blue-700 focus:outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                            {t('checkout.payIdLabel')}
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            value={settingsForm.binancePayId}
+                            onChange={(e) =>
+                              setSettingsForm((p) => ({ ...p, binancePayId: e.target.value }))
+                            }
+                            className="w-full rounded-lg border border-zinc-300 px-3 py-2.5 text-sm font-mono text-zinc-900 focus:border-blue-700 focus:outline-none"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                          {t('admin.paymentNoteLabel')}
+                        </label>
+                        <textarea
+                          rows={2}
+                          value={settingsForm.binanceWalletNote}
+                          onChange={(e) =>
+                            setSettingsForm((p) => ({ ...p, binanceWalletNote: e.target.value }))
+                          }
+                          className="w-full rounded-lg border border-zinc-300 px-3 py-2.5 text-sm text-zinc-900 focus:border-blue-700 focus:outline-none"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                          <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                            {t('admin.telegramUrlLabel')}
+                          </label>
+                          <input
+                            type="url"
+                            value={settingsForm.telegramUrl}
+                            onChange={(e) =>
+                              setSettingsForm((p) => ({ ...p, telegramUrl: e.target.value }))
+                            }
+                            className="w-full rounded-lg border border-zinc-300 px-3 py-2.5 text-sm font-mono text-zinc-900 focus:border-blue-700 focus:outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                            {t('admin.supportEmailLabel')}
+                          </label>
+                          <input
+                            type="email"
+                            value={settingsForm.supportEmail}
+                            onChange={(e) =>
+                              setSettingsForm((p) => ({ ...p, supportEmail: e.target.value }))
+                            }
+                            className="w-full rounded-lg border border-zinc-300 px-3 py-2.5 text-sm font-mono text-zinc-900 focus:border-blue-700 focus:outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                            {t('admin.youtubeUrlLabel')}
+                          </label>
+                          <input
+                            type="url"
+                            value={settingsForm.youtubeUrl || ''}
+                            onChange={(e) =>
+                              setSettingsForm((p) => ({ ...p, youtubeUrl: e.target.value }))
+                            }
+                            placeholder="https://www.youtube.com/@maxxstram"
+                            className="w-full rounded-lg border border-zinc-300 px-3 py-2.5 text-sm font-mono text-zinc-900 focus:border-blue-700 focus:outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                            {t('admin.facebookUrlLabel')}
+                          </label>
+                          <input
+                            type="url"
+                            value={settingsForm.facebookUrl || ''}
+                            onChange={(e) =>
+                              setSettingsForm((p) => ({ ...p, facebookUrl: e.target.value }))
+                            }
+                            placeholder="https://www.facebook.com/maxxstram"
+                            className="w-full rounded-lg border border-zinc-300 px-3 py-2.5 text-sm font-mono text-zinc-900 focus:border-blue-700 focus:outline-none"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="pt-2">
+                        <button
+                          type="submit"
+                          disabled={savingSettings}
+                          className="inline-flex h-11 items-center justify-center rounded-xl bg-blue-700 px-6 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
+                        >
+                          {savingSettings ? t('admin.saving') : t('admin.saveSettings')}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="lg:col-span-4 flex flex-col items-center justify-center rounded-2xl border border-zinc-200 bg-[#FAFAFA] p-5 space-y-4">
+                      <p className="text-xs font-semibold text-zinc-700">{t('admin.qrPreview')}</p>
+                      <BinanceQrDisplay
+                        payId={settingsForm.binancePayId || '492647840'}
+                        customQrUrl={settingsForm.binanceQrImageUrl}
+                        size={176}
+                      />
+                      <div className="flex flex-wrap items-center justify-center gap-2">
+                        <label className="cursor-pointer inline-flex h-9 items-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3 text-xs font-semibold text-zinc-700 hover:bg-zinc-100">
+                          <Upload className="h-3.5 w-3.5" />
+                          <span>{t('admin.uploadQr')}</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={handleQrUpload}
+                            className="sr-only"
+                          />
+                        </label>
+                        {settingsForm.binanceQrImageUrl !== '/assets/aistudio/1000010285_aef5f1b1.jpg' && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSettingsForm((p) => ({
+                                ...p,
+                                binanceQrImageUrl: '/assets/aistudio/1000010285_aef5f1b1.jpg',
+                              }))
+                            }
+                            className="inline-flex h-9 items-center rounded-lg border border-zinc-300 bg-white px-3 text-xs font-semibold text-rose-700 hover:bg-rose-50"
+                          >
+                            {t('admin.useGeneratedQr')}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </form>
+                </div>
+              )}
+            </>
+          )}
+        </main>
+      </div>
+
+      {/* Modal: Inspect & Verify Payment Order */}
+      {selectedOrder && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/50 p-4 overflow-y-auto"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-3xl rounded-2xl border border-zinc-200 bg-white shadow-2xl overflow-hidden my-auto">
+            <div className="flex items-center justify-between border-b border-zinc-200 bg-zinc-50 px-6 py-4">
+              <div>
+                <p className="text-xs text-zinc-500">{t('admin.modalVerifySubtitle')}</p>
+                <h3 className="font-display text-base font-bold text-zinc-900">
+                  {t('admin.modalOrderHeader', {
+                    order: selectedOrder.orderNumber,
+                    plan: selectedOrder.planTitle,
+                  })}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedOrder(null)}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-200"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="p-4 sm:p-6 grid grid-cols-1 md:grid-cols-12 gap-5 sm:gap-6 max-h-[82vh] overflow-y-auto">
+              {/* Screenshot Preview */}
+              <div className="md:col-span-5 space-y-3 min-w-0">
+                <p className="text-xs font-semibold text-zinc-700">
+                  {t('admin.uploadedScreenshot')}
+                </p>
+                <div className="rounded-xl border border-zinc-200 bg-[#FAFAFA] p-2">
+                  <img
+                    src={selectedOrder.paymentProofDataUrl}
+                    alt={`Payment proof ${selectedOrder.orderNumber}`}
+                    className="w-full max-h-[340px] rounded-lg object-contain"
+                  />
+                </div>
+                <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3 text-xs space-y-1 break-words">
+                  <p>
+                    <span className="text-zinc-500">{t('admin.customerLabel')}</span>{' '}
+                    <span className="font-semibold text-zinc-900">{selectedOrder.userName}</span>
+                  </p>
+                  <p className="break-all">
+                    <span className="text-zinc-500">{t('admin.emailLabel')}</span>{' '}
+                    <span className="font-mono text-zinc-900">{selectedOrder.userEmail}</span>
+                  </p>
+                  <p>
+                    <span className="text-zinc-500">{t('admin.amountLabel')}</span>{' '}
+                    <span className="font-mono font-bold text-zinc-900">
+                      ${selectedOrder.amountUsdt} USDT
+                    </span>
+                  </p>
+                  <p>
+                    <span className="text-zinc-500">{t('checkout.accountsQty')}:</span>{' '}
+                    <span className="font-mono font-bold text-blue-700">
+                      {selectedOrder.quantity || 1}
+                    </span>
+                  </p>
+                  {selectedOrder.promoCode && (
+                    <p>
+                      <span className="text-zinc-500">{t('checkout.promoCodeLabel')}:</span>{' '}
+                      <span className="font-mono font-bold text-emerald-700">
+                        {selectedOrder.promoCode} (-{selectedOrder.discountPercent || 0}%)
+                      </span>
+                    </p>
+                  )}
+                  <p className="break-all">
+                    <span className="text-zinc-500">{t('admin.txIdShort')}</span>{' '}
+                    <span className="font-mono text-zinc-900">{selectedOrder.binanceTxId}</span>
+                  </p>
+                  {selectedOrder.customerNote && (
+                    <p>
+                      <span className="text-zinc-500">{t('admin.customerNoteLabel')}</span>{' '}
+                      <span className="text-zinc-900">{selectedOrder.customerNote}</span>
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {/* Activation Credentials Form (supports 1..N accounts in same order guide) */}
+              <div className="md:col-span-7 space-y-3 min-w-0">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-semibold text-zinc-700">
+                    {t('admin.credsDeliveredTitle')}
+                  </p>
+                  {(selectedOrder.quantity || 1) > 1 && (
+                    <button
+                      type="button"
+                      onClick={handleAutoFillAccounts}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2.5 text-[11px] font-semibold text-blue-700 hover:bg-blue-100 transition-colors"
+                    >
+                      <Wand2 className="h-3.5 w-3.5 shrink-0" />
+                      <span>
+                        {t('admin.autoFillAllAccounts', { qty: selectedOrder.quantity || 1 })}
+                      </span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="space-y-3">
+                  {verifyAccounts.map((slot, idx) => (
+                    <div
+                      key={`verify-slot-${idx + 1}`}
+                      className={
+                        verifyAccounts.length > 1
+                          ? 'rounded-xl border border-zinc-200 bg-[#FAFAFA] p-3 space-y-2.5'
+                          : 'space-y-3'
+                      }
+                    >
+                      {verifyAccounts.length > 1 && (
+                        <p className="text-xs font-bold text-blue-700 border-b border-zinc-200 pb-1.5">
+                          {t('admin.accountSlotLabel', {
+                            index: idx + 1,
+                            total: verifyAccounts.length,
+                          })}
+                        </p>
+                      )}
+
+                      <div>
+                        <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                          {t('portal.credCode')}
+                        </label>
+                        <input
+                          type="text"
+                          value={slot.activationCode || ''}
+                          onChange={(e) =>
+                            updateVerifyAccountSlot(idx, 'activationCode', e.target.value)
+                          }
+                          className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs font-mono text-zinc-900 focus:border-blue-700 focus:outline-none"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                          {t('portal.credHost')}
+                        </label>
+                        <input
+                          type="text"
+                          value={slot.xtreamHost || ''}
+                          onChange={(e) =>
+                            updateVerifyAccountSlot(idx, 'xtreamHost', e.target.value)
+                          }
+                          className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs font-mono text-zinc-900 focus:border-blue-700 focus:outline-none"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                            {t('portal.credUser')}
+                          </label>
+                          <input
+                            type="text"
+                            value={slot.xtreamUser || ''}
+                            onChange={(e) =>
+                              updateVerifyAccountSlot(idx, 'xtreamUser', e.target.value)
+                            }
+                            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs font-mono text-zinc-900 focus:border-blue-700 focus:outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                            {t('portal.credPass')}
+                          </label>
+                          <input
+                            type="text"
+                            value={slot.xtreamPass || ''}
+                            onChange={(e) =>
+                              updateVerifyAccountSlot(idx, 'xtreamPass', e.target.value)
+                            }
+                            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs font-mono text-zinc-900 focus:border-blue-700 focus:outline-none"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                          {t('admin.m3uAutoNote')}
+                        </label>
+                        <input
+                          type="text"
+                          value={slot.m3uUrl || ''}
+                          onChange={(e) => updateVerifyAccountSlot(idx, 'm3uUrl', e.target.value)}
+                          placeholder="http://.../get.php?..."
+                          className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs font-mono text-zinc-900 focus:border-blue-700 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                    {t('admin.adminNoteLabel')}
+                  </label>
+                  <input
+                    type="text"
+                    value={verifyNote}
+                    onChange={(e) => setVerifyNote(e.target.value)}
+                    placeholder="..."
+                    className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-xs text-zinc-900 focus:border-blue-700 focus:outline-none"
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3 pt-3 border-t border-zinc-100">
+                  <button
+                    type="button"
+                    disabled={verifying}
+                    onClick={() => handleVerifyAction('approve')}
+                    className="flex-1 inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                  >
+                    <CheckCircle2 className="h-4 w-4" />
+                    <span>{t('admin.confirmActivateBtn')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={verifying}
+                    onClick={() => handleVerifyAction('reject')}
+                    className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-4 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                  >
+                    <XCircle className="h-4 w-4" />
+                    <span>{t('admin.rejectOrderBtn')}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Create / Edit Subscription Plan */}
+      {planModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/50 p-4 overflow-y-auto"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-2xl rounded-2xl border border-zinc-200 bg-white shadow-2xl overflow-hidden my-auto">
+            <div className="flex items-center justify-between border-b border-zinc-200 bg-zinc-50 px-6 py-4">
+              <h3 className="font-display text-base font-bold text-zinc-900">
+                {editingPlanId ? t('admin.editPlanTitle') : t('admin.newPlanTitle')}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setPlanModalOpen(false)}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-200"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSavePlan} className="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                    {t('admin.planTitleLabel')}
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={planTitle}
+                    onChange={(e) => setPlanTitle(e.target.value)}
+                    placeholder="Cinema 4K Ultra Plan"
+                    className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm text-zinc-900 focus:border-blue-700 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                    {t('admin.storeCategoryLabel')}
+                  </label>
+                  <select
+                    value={planCategory}
+                    onChange={(e) => setPlanCategory(e.target.value as PlanCategory)}
+                    className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm text-zinc-900 focus:border-blue-700 focus:outline-none bg-white"
+                  >
+                    <option value="top">{t('cat.top')}</option>
+                    <option value="popular">{t('cat.popular')}</option>
+                    <option value="new">{t('cat.new')}</option>
+                    <option value="standard">{t('cat.standard')}</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                  {t('admin.shortSubtitleLabel')}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={planSubtitle}
+                  onChange={(e) => setPlanSubtitle(e.target.value)}
+                  className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm text-zinc-900 focus:border-blue-700 focus:outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                    {t('admin.priceUsdtLabel')}
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    step="0.5"
+                    required
+                    value={planPrice}
+                    onChange={(e) => setPlanPrice(e.target.value)}
+                    className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm font-mono text-zinc-900 focus:border-blue-700 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                    {t('admin.durationDaysLabel')}
+                  </label>
+                  <input
+                    type="number"
+                    min="30"
+                    required
+                    value={planDuration}
+                    onChange={(e) => setPlanDuration(e.target.value)}
+                    className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm font-mono text-zinc-900 focus:border-blue-700 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                    {t('admin.channelsCountLabel')}
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    value={planChannels}
+                    onChange={(e) => setPlanChannels(e.target.value)}
+                    className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm font-mono text-zinc-900 focus:border-blue-700 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                    {t('admin.vodCountLabel')}
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    value={planVod}
+                    onChange={(e) => setPlanVod(e.target.value)}
+                    className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm font-mono text-zinc-900 focus:border-blue-700 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                    {t('admin.qualityLabel')}
+                  </label>
+                  <input
+                    type="text"
+                    value={planQuality}
+                    onChange={(e) => setPlanQuality(e.target.value)}
+                    className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm text-zinc-900 focus:border-blue-700 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                    {t('admin.devicesLabel')}
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="5"
+                    value={planDevices}
+                    onChange={(e) => setPlanDevices(e.target.value)}
+                    className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm font-mono text-zinc-900 focus:border-blue-700 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                    {t('admin.coverArtworkLabel')}
+                  </label>
+                  <select
+                    value={planImage}
+                    onChange={(e) => setPlanImage(e.target.value)}
+                    className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm text-zinc-900 bg-white focus:border-blue-700 focus:outline-none"
+                  >
+                    {IMAGE_PRESETS.map((p) => (
+                      <option key={p.url} value={p.url}>
+                        {p.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                  {t('admin.featuresLabel')}
+                </label>
+                <textarea
+                  rows={3}
+                  value={planFeaturesText}
+                  onChange={(e) => setPlanFeaturesText(e.target.value)}
+                  className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm text-zinc-900 focus:border-blue-700 focus:outline-none"
+                />
+              </div>
+
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-zinc-800">
+                <input
+                  type="checkbox"
+                  checked={planActive}
+                  onChange={(e) => setPlanActive(e.target.checked)}
+                  className="h-4 w-4 rounded border-zinc-300 text-blue-700"
+                />
+                <span>{t('admin.activeVisibleCheck')}</span>
+              </label>
+
+              <div className="flex items-center justify-end gap-3 pt-2 border-t border-zinc-100">
+                <button
+                  type="button"
+                  onClick={() => setPlanModalOpen(false)}
+                  className="inline-flex h-10 items-center justify-center rounded-xl border border-zinc-300 px-5 text-xs font-semibold text-zinc-700 hover:bg-zinc-100"
+                >
+                  {t('admin.cancel')}
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingPlan}
+                  className="inline-flex h-10 items-center justify-center rounded-xl bg-blue-700 px-6 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
+                >
+                  {savingPlan ? t('admin.saving') : t('admin.savePlan')}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

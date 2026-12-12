@@ -1,0 +1,148 @@
+export type PlanCategory = 'top' | 'popular' | 'new' | 'standard';
+
+export interface SubscriptionPlan {
+  id: string;
+  title: string;
+  subtitle: string;
+  category: PlanCategory;
+  priceUsdt: number;
+  durationDays: number;
+  renewable: boolean;
+  channelsCount: number;
+  vodCount: number;
+  quality: string;
+  devicesCount: number;
+  imageUrl: string;
+  features: string[];
+  salesCount: number;
+  active: boolean;
+  createdAt: string;
+}
+
+export type OrderStatus = 'pending' | 'active' | 'rejected';
+
+export interface AccountCredentials {
+  slotIndex: number;
+  activationCode: string;
+  xtreamHost: string;
+  xtreamUser: string;
+  xtreamPass: string;
+  m3uUrl: string;
+}
+
+export interface PromoCode {
+  id: string;
+  code: string;
+  discountPercent: number;
+  active: boolean;
+  usageCount: number;
+  createdAt: string;
+}
+
+export interface PublicPromoInfo {
+  id: string;
+  code: string;
+  discountPercent: number;
+}
+
+export interface SubscriptionOrder {
+  id: string;
+  orderNumber: string;
+  userId: string;
+  userName: string;
+  userEmail: string;
+  planId: string;
+  planTitle: string;
+  quantity?: number;
+  unitPriceUsdt?: number;
+  subtotalUsdt?: number;
+  promoCode?: string;
+  discountPercent?: number;
+  discountAmountUsdt?: number;
+  amountUsdt: number;
+  durationDays: number;
+  isRenewal: boolean;
+  parentOrderId?: string;
+  binanceTxId: string;
+  paymentProofDataUrl: string;
+  customerNote: string;
+  status: OrderStatus;
+  activationCode?: string;
+  xtreamHost?: string;
+  xtreamUser?: string;
+  xtreamPass?: string;
+  m3uUrl?: string;
+  accounts?: AccountCredentials[];
+  adminNote?: string;
+  createdAt: string;
+  verifiedAt?: string;
+  activatedAt?: string;
+  expiresAt?: string;
+}
+
+export interface ClientOrderView extends SubscriptionOrder {
+  daysRemaining: number;
+  daysElapsed: number;
+  totalDays: number;
+  progressPercent: number;
+}
+
+export interface UserProfile {
+  id: string;
+  name: string;
+  email: string;
+  phone?: string;
+  role: 'customer' | 'admin';
+  createdAt: string;
+}
+
+export interface PlatformSettings {
+  brandName: string;
+  binancePayId: string;
+  binanceWalletNote: string;
+  binanceQrImageUrl: string;
+  telegramUrl: string;
+  youtubeUrl?: string;
+  facebookUrl?: string;
+  supportEmail: string;
+  promoBannerEnabled?: boolean;
+  promoBannerTitle?: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  senderRole: 'visitor' | 'admin';
+  senderName: string;
+  text: string;
+  createdAt: string;
+}
+
+export interface ChatThread {
+  id: string;
+  visitorName: string;
+  visitorEmail?: string;
+  userId?: string;
+  unreadByAdmin: number;
+  updatedAt: string;
+  messages: ChatMessage[];
+}
+
+export interface VisitorAnalytics {
+  today: number;
+  thisMonth: number;
+  thisYear: number;
+  totalAllTime: number;
+  dailySeries: { date: string; count: number }[];
+  monthlySeries: { month: string; count: number }[];
+}
+
+export interface AdminOverviewData {
+  visitors: VisitorAnalytics;
+  subscriptions: {
+    totalSold: number;
+    pendingCount: number;
+    activeCount: number;
+    rejectedCount: number;
+    totalRevenueUsdt: number;
+  };
+}

@@ -1,0 +1,63 @@
+{
+  "fr": {
+    "signature": "884db4137a91b865",
+    "strings": {
+      "nav.home": "Accueil",
+      "hero.ctaBrowse": "Parcourir les forfaits annuels"
+    },
+    "plans": {
+      "p1": {
+        "title": "Forfait Cinéma 4K VIP",
+        "subtitle": "Films et séries en Ultra HD",
+        "quality": "4K Ultra HD",
+        "features": [
+          "Activation instantanée"
+        ]
+      }
+    },
+    "walletNote": "Envoyez le montant exact en USDT via Binance Pay.",
+    "rtl": false,
+    "updatedAt": "2026-12-11T20:56:46.204Z"
+  },
+  "es": {
+    "signature": "c8e7c036436f03e3",
+    "strings": {
+      "admin.overviewTitle": "Métricas de Visitantes y Ventas",
+      "portal.renewBtn": "Renovar 1 Año (+365 Días)"
+    },
+    "plans": {
+      "plan-top-cinema": {
+        "title": "Plan Cine Real 4K",
+        "subtitle": "Experiencia completa de streaming cinematográfico en nítido 4K HDR con películas y series actualizadas diariamente.",
+        "quality": "4K / 8K HDR",
+        "features": [
+          "Servidores europeos ultraestables sin interrupciones",
+          "Actualizaciones diarias con los últimos estrenos de cine y series globales"
+        ]
+      }
+    },
+    "walletNote": "Envía el monto exacto en USDT a través de Binance Pay usando el Pay ID o código QR, y luego sube la captura de pantalla de tu pago para su verificación.",
+    "rtl": false,
+    "updatedAt": "2026-12-11T21:06:28.745Z"
+  },
+  "ar": {
+    "signature": "f1d48f8b7f679bd1",
+    "strings": {
+      "nav.home": "الرئيسية"
+    },
+    "plans": {
+      "plan-top-cinema": {
+        "title": "باقة رويال سينما 4K",
+        "subtitle": "تجربة بث سينمائية متكاملة بدقة 4K HDR فائقة الوضوح مع تحديثات يومية للأفلام والمسلسلات.",
+        "quality": "4K / 8K HDR",
+        "features": [
+          "خوادم أوروبية فائقة الاستقرار بدون أي تقطيع",
+          "تحديثات يومية لأحدث إصدارات السينما والمسلسلات العالمية"
+        ]
+      }
+    },
+    "walletNote": "أرسل مبلغ USDT المحدد بالضبط عبر Binance Pay باستخدام معرف الدفع (Pay ID) أو رمز QR، ثم قم برفع لقطة شاشة لإثبات الدفع للتحقق.",
+    "rtl": true,
+    "updatedAt": "2026-12-11T21:06:30.939Z"
+  }
+}

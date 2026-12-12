@@ -1,0 +1,297 @@
+{
+  "authSecret": "7e16d594196e43962ac8b671e794bc9d94e4cb54d70f13928ce1002c8ce0b720",
+  "settings": {
+    "brandName": "Maxxstram",
+    "binancePayId": "492647840",
+    "binanceWalletNote": "Send the exact USDT amount via Binance Pay (Maxstram · ID: 492647840) or scan the QR code, then upload your payment screenshot for verification.",
+    "binanceQrImageUrl": "/assets/aistudio/1000010285_aef5f1b1.jpg",
+    "telegramUrl": "https://t.me/Maxxstram",
+    "supportEmail": "support@maxxstram.tv",
+    "youtubeUrl": "https://www.youtube.com/@maxxstram",
+    "facebookUrl": "https://www.facebook.com/maxxstram",
+    "promoBannerEnabled": true,
+    "promoBannerTitle": ""
+  },
+  "promoCodes": [],
+  "users": [
+    {
+      "id": "usr-66c854fa",
+      "name": "Amin",
+      "email": "amin51500@maxxstram.tv",
+      "role": "admin",
+      "passwordHash": "013c7f6bef7209383da3123fc32b28ad1dabdc490e5b32a5027efcf2bd6047fef27c9830ba77483079f48e0890cf909db662adbdecaf2fcc8af485d084c967d4",
+      "passwordSalt": "59441008f11c7d03f51b84ef1e5ecbe7",
+      "createdAt": "2026-12-12T20:36:18.860Z"
+    }
+  ],
+  "plans": [
+    {
+      "id": "plan-top-movietop",
+      "title": "MovieTop IPTV",
+      "subtitle": "TV Live · Movies · Series · Sports · Channels Worldwide — Complete 12-Month renewable subscription, available now.",
+      "category": "top",
+      "priceUsdt": 10,
+      "durationDays": 365,
+      "renewable": true,
+      "channelsCount": 18500,
+      "vodCount": 68000,
+      "quality": "4K / Full HD",
+      "devicesCount": 1,
+      "imageUrl": "/assets/aistudio/image_5b4c73be.png",
+      "features": [
+        "TV Live, Movies, Series, Sports & Worldwide Channels",
+        "12-Month Formula (365 Days) — Available Instantly",
+        "Direct renewal anytime from your client account",
+        "Compatible with Smart TV, Android, iOS & Fire Stick"
+      ],
+      "salesCount": 412,
+      "active": true,
+      "createdAt": "2026-12-11T20:32:49.281Z"
+    },
+    {
+      "id": "plan-top-shark",
+      "title": "Shark Ultra 4K",
+      "subtitle": "Ultra HD 4K · beIN, Sky, CANAL+ · 12 Months — +20,000 live TV channels, live sports, replay & VOD, renewable from your account.",
+      "category": "top",
+      "priceUsdt": 20,
+      "durationDays": 365,
+      "renewable": true,
+      "channelsCount": 20000,
+      "vodCount": 75000,
+      "quality": "Ultra HD 4K",
+      "devicesCount": 2,
+      "imageUrl": "/assets/aistudio/image_0b5dd2d4.png",
+      "features": [
+        "beIN SPORTS, Sky, CANAL+ & +20,000 live global channels",
+        "Live Sports, Replay & huge Films and Series VOD catalog",
+        "Multi-Screen support: Smart TV, Android, iOS, PC & MAG",
+        "12-Month Formula (365 Days) — Renewable in your account"
+      ],
+      "salesCount": 386,
+      "active": true,
+      "createdAt": "2026-12-11T20:32:49.281Z"
+    },
+    {
+      "id": "plan-top-alpha",
+      "title": "Alpha ACs",
+      "subtitle": "Pack 12 Months · Sport & Education — Shahid, Diwan Sport, Education, 4K live TV & VOD, renewable directly from your account.",
+      "category": "top",
+      "priceUsdt": 22,
+      "durationDays": 365,
+      "renewable": true,
+      "channelsCount": 19000,
+      "vodCount": 70000,
+      "quality": "4K Ultra HD",
+      "devicesCount": 2,
+      "imageUrl": "/assets/aistudio/image_7eb45868.png",
+      "features": [
+        "Shahid, Diwan Sport & dedicated Education channels pack",
+        "4K Ultra HD live TV, Arabic & international cinema VOD",
+        "12-Month Formula (365 Days) — Best Choice reliability",
+        "Direct renewal anytime from your client account"
+      ],
+      "salesCount": 310,
+      "active": true,
+      "createdAt": "2026-12-11T20:32:49.281Z"
+    },
+    {
+      "id": "plan-top-sonic",
+      "title": "Sonic TV",
+      "subtitle": "IPTV 4K UHD & Anime — TV Live, Movies, Series, Sports & Worldwide Channels for 12 Months, renewable directly from your account.",
+      "category": "top",
+      "priceUsdt": 11,
+      "durationDays": 365,
+      "renewable": true,
+      "channelsCount": 18000,
+      "vodCount": 65000,
+      "quality": "4K UHD",
+      "devicesCount": 1,
+      "imageUrl": "/assets/aistudio/image_8287a89f.png",
+      "features": [
+        "TV Live, Movies, Series, Anime & Worldwide Channels in 4K UHD",
+        "Live sports coverage & ultra-fast stable servers",
+        "12-Month Formula (365 Days) — Available Instantly",
+        "Direct renewal anytime from your client account"
+      ],
+      "salesCount": 274,
+      "active": true,
+      "createdAt": "2026-12-11T20:32:49.281Z"
+    },
+    {
+      "id": "plan-top-smartx2",
+      "title": "SmartX2",
+      "subtitle": "4K Ultra HD · Best Choice — Live TV, Video VOD, Live Events, Sports & Kids Channels for 12 Months, renewable from your account.",
+      "category": "top",
+      "priceUsdt": 13,
+      "durationDays": 365,
+      "renewable": true,
+      "channelsCount": 19500,
+      "vodCount": 72000,
+      "quality": "4K Ultra HD",
+      "devicesCount": 2,
+      "imageUrl": "/assets/aistudio/image_48e18de3.png",
+      "features": [
+        "Worldwide Live Channels, Movies, Series & Live Sports Events",
+        "Dedicated Kids Channels & smooth Smart TV interface",
+        "12-Month Formula (365 Days) — Best Choice 4K Ultra HD",
+        "Direct renewal anytime from your client account"
+      ],
+      "salesCount": 295,
+      "active": true,
+      "createdAt": "2026-12-11T20:32:49.281Z"
+    },
+    {
+      "id": "plan-popular-matador",
+      "title": "Matador Pro",
+      "subtitle": "Live TV · Sports · Films & Series VOD · 12 Months — High-stability annual streaming with direct renewal from your account.",
+      "category": "popular",
+      "priceUsdt": 15,
+      "durationDays": 365,
+      "renewable": true,
+      "channelsCount": 16000,
+      "vodCount": 55000,
+      "quality": "4K & Full HD",
+      "devicesCount": 1,
+      "imageUrl": "/assets/aistudio/image_5ab99a15.png",
+      "features": [
+        "Live TV, International Sports & massive Films & Series VOD",
+        "12-Month Formula (365 Days) — Available Instantly",
+        "Direct renewal anytime from your client account"
+      ],
+      "salesCount": 528,
+      "active": true,
+      "createdAt": "2026-12-11T20:32:49.281Z"
+    },
+    {
+      "id": "plan-popular-xstream",
+      "title": "Xstream IPTV",
+      "subtitle": "Xtream Codes API · Live TV · Sports · VOD 4K — Smooth 12-Month annual streaming compatible with all players, renewable in your account.",
+      "category": "popular",
+      "priceUsdt": 9,
+      "durationDays": 365,
+      "renewable": true,
+      "channelsCount": 14000,
+      "vodCount": 48000,
+      "quality": "4K VOD & Live",
+      "devicesCount": 1,
+      "imageUrl": "/assets/aistudio/image_3680c287.png",
+      "features": [
+        "Full Xtream Codes API & M3U playlist support",
+        "4K VOD movies, series & high-speed live sports",
+        "12-Month Formula (365 Days) — Renewable in your account"
+      ],
+      "salesCount": 415,
+      "active": true,
+      "createdAt": "2026-12-11T20:32:49.281Z"
+    },
+    {
+      "id": "plan-popular-myhd",
+      "title": "MYHD VIP",
+      "subtitle": "Premium Subscription · 12 Months — beIN SPORTS, Sky, CANAL+, Sport+, Fox Sports & OSN channels, renewable from your account.",
+      "category": "popular",
+      "priceUsdt": 6,
+      "durationDays": 365,
+      "renewable": true,
+      "channelsCount": 13500,
+      "vodCount": 42000,
+      "quality": "VIP HD / 4K",
+      "devicesCount": 1,
+      "imageUrl": "/assets/aistudio/image_7f6b8707.png",
+      "features": [
+        "beIN SPORTS, Sky, CANAL+, Sport+, Fox Sports & OSN",
+        "Stable VIP streaming for live sports & movies",
+        "12-Month Formula (365 Days) — Renewable in your account"
+      ],
+      "salesCount": 490,
+      "active": true,
+      "createdAt": "2026-12-11T20:32:49.281Z"
+    },
+    {
+      "id": "plan-popular-mistar",
+      "title": "Mi Star IPTV",
+      "subtitle": "4K UHD · Live Sports · VOD · Multi-Devices — Reliable 12-Month streaming for Smart TVs, phones & boxes, renewable in your account.",
+      "category": "popular",
+      "priceUsdt": 7,
+      "durationDays": 365,
+      "renewable": true,
+      "channelsCount": 15000,
+      "vodCount": 50000,
+      "quality": "4K UHD",
+      "devicesCount": 2,
+      "imageUrl": "/assets/aistudio/image_2fb063dc.png",
+      "features": [
+        "4K UHD live sports, cinema & global TV channels",
+        "Multi-device ready (Smart TV, Android, iOS & TV Box)",
+        "12-Month Formula (365 Days) — Renewable in your account"
+      ],
+      "salesCount": 365,
+      "active": true,
+      "createdAt": "2026-12-11T20:32:49.281Z"
+    },
+    {
+      "id": "plan-popular-mmtv",
+      "title": "MMTV",
+      "subtitle": "beIN · Diwan Sport · Shahid · Netflix VOD · 4K — Complete 12-Month sports, Arabic & cinema bundle, renewable from your account.",
+      "category": "popular",
+      "priceUsdt": 8,
+      "durationDays": 365,
+      "renewable": true,
+      "channelsCount": 15500,
+      "vodCount": 52000,
+      "quality": "4K Ultra HD",
+      "devicesCount": 1,
+      "imageUrl": "/assets/aistudio/image_8c3d1159.png",
+      "features": [
+        "beIN SPORTS, Diwan Sport, Shahid & Netflix VOD in 4K",
+        "Ultra-fast Arabic, Maghreb & international sports coverage",
+        "12-Month Formula (365 Days) — Renewable in your account"
+      ],
+      "salesCount": 341,
+      "active": true,
+      "createdAt": "2026-12-11T20:32:49.281Z"
+    }
+  ],
+  "orders": [],
+  "chats": [],
+  "visitors": {
+    "daily": {
+      "2026-11-28": 92,
+      "2026-11-29": 118,
+      "2026-11-30": 105,
+      "2026-12-01": 134,
+      "2026-12-02": 148,
+      "2026-12-03": 162,
+      "2026-12-04": 141,
+      "2026-12-05": 175,
+      "2026-12-06": 190,
+      "2026-12-07": 168,
+      "2026-12-08": 204,
+      "2026-12-09": 219,
+      "2026-12-10": 195,
+      "2026-12-11": 233,
+      "2026-12-12": 4
+    },
+    "monthly": {
+      "2026-07": 2840,
+      "2026-08": 3190,
+      "2026-09": 3520,
+      "2026-10": 3890,
+      "2026-11": 4120,
+      "2026-12": 1973
+    },
+    "yearly": {
+      "2026": 19533
+    },
+    "seenSessionsByDay": {
+      "2026-12-11": [
+        "smoke-test"
+      ],
+      "2026-12-12": [
+        "vis-1797104816614-x57unux",
+        "vis-1797104820507-s9hoyt7",
+        "vis-1797113821898-wvv5anx",
+        "vis-1797114073366-o2q6mid"
+      ]
+    }
+  }
+}

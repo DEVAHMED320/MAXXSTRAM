@@ -1,0 +1,6 @@
+{
+  "name": "شاشة بلس — منصة اشتراكات IPTV",
+  "description": "منصة رقمية احترافية لاشتراكات IPTV السنوية القابلة للتجديد بجودة 4K مع الدفع والتحقق عبر Binance Pay ولوحة تحكم متكاملة.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,23 @@
+# robots.txt for Maxxstram IPTV Platform
+# SEO Optimized - Allow all search engines
+
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /api/
+
+# Sitemap location
+Sitemap: https://maxxstram.tv/sitemap.xml
+
+# Crawl-delay for good bot behavior
+Crawl-delay: 1
+
+# Specific bot instructions
+User-agent: Googlebot
+Allow: /
+
+User-agent: Bingbot
+Allow: /
+
+User-agent: Slurp
+Allow: /
