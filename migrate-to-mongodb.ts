@@ -14,7 +14,16 @@ import {
   TranslationCache,
 } from './src/lib/models';
 
+// Load environment variables
 dotenv.config();
+
+// Debug: Print MongoDB URI (hide password)
+const uri = process.env.MONGODB_URI || 'NOT_SET';
+const maskedUri = uri.includes('@') 
+  ? uri.replace(/:([^:@]+)@/, ':****@') 
+  : uri;
+console.log('📍 MongoDB URI:', maskedUri);
+console.log('');
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

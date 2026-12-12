@@ -221,8 +221,8 @@ const VisitorSchema = new Schema<IVisitor>({
 export interface ITranslationCache extends Document {
   langCode: string;
   signature: string;
-  strings: Map<string, string>;
-  plans: Map<string, any>;
+  strings: any; // Changed from Map to any (will store as object)
+  plans: any; // Changed from Map to any
   walletNote: string;
   rtl: boolean;
   updatedAt: string;
@@ -231,8 +231,8 @@ export interface ITranslationCache extends Document {
 const TranslationCacheSchema = new Schema<ITranslationCache>({
   langCode: { type: String, required: true, unique: true },
   signature: { type: String, required: true },
-  strings: { type: Map, of: String, default: {} },
-  plans: { type: Map, of: Schema.Types.Mixed, default: {} },
+  strings: { type: Schema.Types.Mixed, default: {} }, // Store as plain object
+  plans: { type: Schema.Types.Mixed, default: {} }, // Store as plain object
   walletNote: { type: String, default: '' },
   rtl: { type: Boolean, default: false },
   updatedAt: { type: String, required: true },
