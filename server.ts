@@ -6,6 +6,7 @@ import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import dotenv from 'dotenv';
 import express from 'express';
 import { createServer as createViteServer } from 'vite';
+import { connectDB } from './src/lib/mongodb.ts';
 import type {
   AccountCredentials,
   AdminOverviewData,
@@ -32,6 +33,26 @@ interface StoredUser extends UserProfile {
   passwordHash: string;
   passwordSalt: string;
 }
+
+// ==================== ENHANCED TYPE DEFINITIONS ====================
+interface AuthRequest extends express.Request {
+  user?: StoredUser;
+  userId?: string;
+  userRole?: 'admin' | 'customer';
+  userPermissions?: string[];
+}
+
+type UserRole = 'admin' | 'customer';
+type AdminPermission = 
+  | 'all' 
+  | 'manage_plans' 
+  | 'manage_orders' 
+  | 'approve_orders' 
+  | 'reject_orders'
+  | 'manage_promos' 
+  | 'manage_settings' 
+  | 'view_analytics'
+  | 'manage_chats';
 
 interface StoreSchema {
   authSecret: string;
@@ -94,6 +115,7 @@ function createDefaultEnglishPlans(createdAt: string): SubscriptionPlan[] {
       priceUsdt: 10,
       durationDays: 365,
       renewable: true,
+      displayOrder: 1,
       channelsCount: 18500,
       vodCount: 68000,
       quality: '4K / Full HD',
@@ -118,6 +140,7 @@ function createDefaultEnglishPlans(createdAt: string): SubscriptionPlan[] {
       priceUsdt: 20,
       durationDays: 365,
       renewable: true,
+      displayOrder: 2,
       channelsCount: 20000,
       vodCount: 75000,
       quality: 'Ultra HD 4K',
@@ -142,6 +165,7 @@ function createDefaultEnglishPlans(createdAt: string): SubscriptionPlan[] {
       priceUsdt: 22,
       durationDays: 365,
       renewable: true,
+      displayOrder: 3,
       channelsCount: 19000,
       vodCount: 70000,
       quality: '4K Ultra HD',
@@ -166,6 +190,7 @@ function createDefaultEnglishPlans(createdAt: string): SubscriptionPlan[] {
       priceUsdt: 11,
       durationDays: 365,
       renewable: true,
+      displayOrder: 4,
       channelsCount: 18000,
       vodCount: 65000,
       quality: '4K UHD',
@@ -190,6 +215,7 @@ function createDefaultEnglishPlans(createdAt: string): SubscriptionPlan[] {
       priceUsdt: 13,
       durationDays: 365,
       renewable: true,
+      displayOrder: 5,
       channelsCount: 19500,
       vodCount: 72000,
       quality: '4K Ultra HD',
@@ -214,6 +240,7 @@ function createDefaultEnglishPlans(createdAt: string): SubscriptionPlan[] {
       priceUsdt: 15,
       durationDays: 365,
       renewable: true,
+      displayOrder: 6,
       channelsCount: 16000,
       vodCount: 55000,
       quality: '4K & Full HD',
@@ -237,6 +264,7 @@ function createDefaultEnglishPlans(createdAt: string): SubscriptionPlan[] {
       priceUsdt: 9,
       durationDays: 365,
       renewable: true,
+      displayOrder: 7,
       channelsCount: 14000,
       vodCount: 48000,
       quality: '4K VOD & Live',
@@ -260,6 +288,7 @@ function createDefaultEnglishPlans(createdAt: string): SubscriptionPlan[] {
       priceUsdt: 6,
       durationDays: 365,
       renewable: true,
+      displayOrder: 8,
       channelsCount: 13500,
       vodCount: 42000,
       quality: 'VIP HD / 4K',
@@ -283,6 +312,7 @@ function createDefaultEnglishPlans(createdAt: string): SubscriptionPlan[] {
       priceUsdt: 7,
       durationDays: 365,
       renewable: true,
+      displayOrder: 9,
       channelsCount: 15000,
       vodCount: 50000,
       quality: '4K UHD',
@@ -306,6 +336,7 @@ function createDefaultEnglishPlans(createdAt: string): SubscriptionPlan[] {
       priceUsdt: 8,
       durationDays: 365,
       renewable: true,
+      displayOrder: 10,
       channelsCount: 15500,
       vodCount: 52000,
       quality: '4K Ultra HD',
@@ -525,9 +556,13 @@ function verifyPassword(password: string, hash: string, salt: string): boolean {
 }
 
 interface TokenPayload {
-  uid: string;
-  role: 'customer' | 'admin';
+  uid?: string;
+  role?: 'customer' | 'admin';
   exp: number;
+  // New admin/client auth
+  type?: 'admin' | 'client';
+  adminId?: string;
+  clientId?: string;
 }
 
 function signToken(payload: TokenPayload): string {
@@ -546,7 +581,11 @@ function verifyToken(token: string | undefined): TokenPayload | null {
   if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expectedSig))) return null;
   try {
     const payload = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as TokenPayload;
-    if (!payload.uid || !payload.exp || Date.now() > payload.exp) return null;
+    if (!payload.exp || Date.now() > payload.exp) return null;
+    
+    // Support both legacy (uid) and new admin/client tokens
+    if (!payload.uid && !payload.adminId && !payload.clientId) return null;
+    
     return payload;
   } catch {
     return null;
@@ -599,46 +638,262 @@ function extractBearer(req: express.Request): string | undefined {
   return undefined;
 }
 
-function getAuthenticatedUser(req: express.Request): StoredUser | null {
+async function getAuthenticatedUser(req: express.Request): Promise<StoredUser | null> {
   const token = extractBearer(req);
   const payload = verifyToken(token);
   if (!payload) return null;
+  
+  // ✅ Support new admin authentication (payload.type === 'admin')
+  if (payload.type === 'admin' && payload.adminId) {
+    try {
+      await connectDB();
+      const { AdminAccount } = await import('./src/lib/models.ts');
+      const admin = await AdminAccount.findOne({ id: payload.adminId });
+      
+      if (!admin) return null;
+      
+      // ✅ Return real admin data from MongoDB
+      return {
+        id: admin.id,
+        name: admin.name,
+        email: admin.email,
+        phone: '',
+        role: 'admin',
+        passwordHash: admin.passwordHash,
+        passwordSalt: admin.passwordSalt,
+        createdAt: admin.createdAt,
+      } as StoredUser;
+    } catch (error) {
+      console.error('Error fetching admin from MongoDB:', error);
+      return null;
+    }
+  }
+  
+  // ✅ Support new client authentication (payload.type === 'client')
+  if (payload.type === 'client' && payload.clientId) {
+    try {
+      await connectDB();
+      const { ClientAccount } = await import('./src/lib/models.ts');
+      const client = await ClientAccount.findOne({ id: payload.clientId });
+      
+      if (!client) return null;
+      
+      // ✅ Return client data from MongoDB
+      return {
+        id: client.id,
+        name: client.name,
+        email: client.email,
+        phone: client.phone || '',
+        role: 'customer',
+        passwordHash: client.passwordHash,
+        passwordSalt: client.passwordSalt,
+        createdAt: client.createdAt,
+      } as StoredUser;
+    } catch (error) {
+      console.error('Error fetching client from MongoDB:', error);
+      return null;
+    }
+  }
+  
+  // ✅ Legacy authentication (payload.uid) - for backward compatibility
   return store.users.find((u) => u.id === payload.uid) || null;
 }
 
-function requireAuth(
+// ==================== UNIFIED AUTHENTICATION MIDDLEWARE ====================
+
+/**
+ * ✅ Unified Authentication Middleware
+ * Authenticates user from MongoDB or legacy store.json
+ * Attaches user data to request object
+ */
+async function authenticate(
   req: express.Request,
   res: express.Response,
   next: express.NextFunction,
-): void {
-  const user = getAuthenticatedUser(req);
-  if (!user) {
-    res.status(401).json({ error: 'Please sign in to continue.' });
-    return;
+): Promise<void> {
+  try {
+    const user = await getAuthenticatedUser(req);
+    
+    if (!user) {
+      res.status(401).json({ 
+        error: 'Authentication required. Please log in to continue.' 
+      });
+      return;
+    }
+
+    // Check if account is suspended (for clients)
+    if (user.role === 'customer') {
+      // Check MongoDB for account status
+      try {
+        await connectDB();
+        const { ClientAccount } = await import('./src/lib/models.ts');
+        const token = extractBearer(req);
+        const payload = verifyToken(token);
+        
+        if (payload?.type === 'client' && payload.clientId) {
+          const client = await ClientAccount.findOne({ id: payload.clientId });
+          if (client && client.accountStatus === 'suspended') {
+            res.status(403).json({ 
+              error: 'Your account has been suspended. Please contact support.' 
+            });
+            return;
+          }
+        }
+      } catch (err) {
+        console.error('Error checking client status:', err);
+      }
+    }
+
+    // ✅ Attach user data to request
+    const authReq = req as AuthRequest;
+    authReq.user = user;
+    authReq.userId = user.id;
+    authReq.userRole = user.role === 'admin' ? 'admin' : 'customer';
+    
+    // Get admin permissions if admin
+    if (user.role === 'admin') {
+      try {
+        await connectDB();
+        const { AdminAccount } = await import('./src/lib/models.ts');
+        const token = extractBearer(req);
+        const payload = verifyToken(token);
+        
+        if (payload?.type === 'admin' && payload.adminId) {
+          const admin = await AdminAccount.findOne({ id: payload.adminId });
+          authReq.userPermissions = admin?.permissions || ['all'];
+        } else {
+          authReq.userPermissions = ['all']; // Legacy admin has all permissions
+        }
+      } catch (err) {
+        console.error('Error getting admin permissions:', err);
+        authReq.userPermissions = ['all'];
+      }
+    }
+
+    next();
+  } catch (error) {
+    console.error('Authentication middleware error:', error);
+    res.status(500).json({ error: 'Authentication failed.' });
   }
-  (req as express.Request & { authUser: StoredUser }).authUser = user;
-  next();
 }
 
-function requireAdmin(
+/**
+ * ✅ Role-based Authorization Middleware
+ * Requires specific user role (admin or customer)
+ */
+function requireRole(role: UserRole) {
+  return (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    const authReq = req as AuthRequest;
+    
+    if (!authReq.user || !authReq.userRole) {
+      res.status(401).json({ 
+        error: 'Please authenticate first.' 
+      });
+      return;
+    }
+    
+    if (authReq.userRole !== role) {
+      res.status(403).json({ 
+        error: `This endpoint requires ${role} privileges.` 
+      });
+      return;
+    }
+    
+    next();
+  };
+}
+
+/**
+ * ✅ Permission-based Authorization Middleware
+ * Requires specific admin permission
+ */
+function requirePermission(permission: AdminPermission) {
+  return (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    const authReq = req as AuthRequest;
+    
+    if (!authReq.user || authReq.userRole !== 'admin') {
+      res.status(403).json({ 
+        error: 'Admin privileges required.' 
+      });
+      return;
+    }
+    
+    const permissions = authReq.userPermissions || [];
+    
+    // 'all' permission grants access to everything
+    if (permissions.includes('all') || permissions.includes(permission)) {
+      next();
+      return;
+    }
+    
+    res.status(403).json({ 
+      error: `You don't have permission to ${permission.replace(/_/g, ' ')}.`,
+      requiredPermission: permission
+    });
+  };
+}
+
+// ==================== LEGACY MIDDLEWARE (for backward compatibility) ====================
+
+async function requireAuth(
   req: express.Request,
   res: express.Response,
   next: express.NextFunction,
-): void {
-  const user = getAuthenticatedUser(req);
-  if (!user || user.role !== 'admin') {
-    res.status(403).json({ error: 'Administrator privileges are required for this section.' });
-    return;
-  }
-  (req as express.Request & { authUser: StoredUser }).authUser = user;
-  next();
+): Promise<void> {
+  await authenticate(req, res, next);
+}
+
+async function requireAdmin(
+  req: express.Request,
+  res: express.Response,
+  next: express.NextFunction,
+): Promise<void> {
+  await authenticate(req, res, async () => {
+    requireRole('admin')(req, res, next);
+  });
 }
 
 const RTL_LANG_CODES = new Set(['ar', 'he', 'fa', 'ur', 'ps', 'ku', 'sd', 'ug', 'dv', 'yi']);
 
+// ── Server-Sent Events: Realtime Analytics Broadcast ──────────────────────────
+const realtimeClients = new Set<express.Response>();
+
+function broadcastRealtimeUpdate() {
+  if (realtimeClients.size === 0) return;
+  const payload = `data: ${JSON.stringify({ type: 'update', ts: Date.now() })}\n\n`;
+  realtimeClients.forEach((client) => {
+    try { client.write(payload); } catch { realtimeClients.delete(client); }
+  });
+}
+
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '6mb' }));
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // ⏰ ANALYTICS AUTO-CLEANUP: كل 24 ساعة عند منتصف الليل
+  // ═══════════════════════════════════════════════════════════════════════════
+  const { scheduleAnalyticsCleanup } = await import('./src/lib/analytics-cleanup.ts');
+  
+  // اختر النمط:
+  // 'full' = حذف كل البيانات كل يوم
+  // 'old' = حذف البيانات الأقدم من X أيام (مع الاحتفاظ بالأخيرة)
+  const CLEANUP_MODE: 'full' | 'old' = 'full';
+  const DAYS_TO_KEEP = 1; // إذا كان النمط 'old'
+  
+  scheduleAnalyticsCleanup(CLEANUP_MODE, DAYS_TO_KEEP);
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // 🗑️  ACCOUNT AUTO-DELETION: كل 24 ساعة عند منتصف الليل
+  // ═══════════════════════════════════════════════════════════════════════════
+  const { scheduleAccountCleanup } = await import('./src/lib/account-cleanup.ts');
+  
+  // Schedule automatic account cleanup
+  scheduleAccountCleanup();
+  
+  console.log('✅ Account auto-deletion system activated');
+  // ═══════════════════════════════════════════════════════════════════════════
 
   // Universal Automatic World-Language Translation Route (Server-Side Gemini API + Cache)
   app.post('/api/translate', async (req, res) => {
@@ -819,6 +1074,609 @@ ${JSON.stringify(payloadForTranslation)}`;
     });
   });
 
+  // ==================== ANALYTICS API ENDPOINTS ====================
+  
+  // Analytics: Initialize Session
+  app.post('/api/analytics/session', async (req, res) => {
+    try {
+      await connectDB();
+      const { AnalyticsSession } = await import('./src/lib/models.ts');
+      const { getGeolocation } = await import('./src/lib/geolocation.ts');
+
+      const {
+        sessionId,
+        visitorId,
+        device,
+        browser,
+        os,
+        language,
+        referrer,
+        pageUrl,
+        pageTitle,
+        utmSource,
+        utmMedium,
+        utmCampaign,
+      } = req.body;
+
+      if (!sessionId) {
+        res.json({ success: true, sessionId: 'anonymous' }); // Silent fail
+        return;
+      }
+
+      // Get IP address (considering proxies)
+      const ipAddress = 
+        (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() ||
+        req.socket.remoteAddress ||
+        'unknown';
+
+      // Check if session already exists
+      let session = await AnalyticsSession.findOne({ sessionId });
+      
+      if (!session) {
+        // Get geolocation from IP (async, non-blocking)
+        let country: string | undefined;
+        let city: string | undefined;
+        try {
+          const geo = await getGeolocation(ipAddress);
+          country = geo.country;
+          city = geo.city;
+        } catch {
+          // Geolocation is non-critical, ignore errors
+        }
+
+        // Create new session
+        session = new AnalyticsSession({
+          sessionId,
+          userId: undefined,
+          ipAddress,
+          userAgent: req.headers['user-agent'] || 'unknown',
+          country,
+          city,
+          device,
+          browser,
+          os,
+          language,
+          referrer: referrer || undefined,
+          utmSource,
+          utmMedium,
+          utmCampaign,
+          startedAt: new Date().toISOString(),
+          pageViews: 1,
+          hasInteraction: false,
+          hasConversion: false,
+          bounced: false,
+        });
+
+        await session.save();
+
+        // Notify SSE clients
+        broadcastRealtimeUpdate();
+      }
+
+      res.json({ success: true, sessionId });
+    } catch (error) {
+      console.error('Analytics session init error:', error);
+      // Don't fail the request, just log the error
+      res.json({ success: false, error: 'Analytics temporarily unavailable', sessionId: req.body.sessionId || 'anonymous' });
+    }
+  });
+
+  // Analytics: Track Page View
+  app.post('/api/analytics/pageview', async (req, res) => {
+    try {
+      await connectDB();
+      const { AnalyticsSession, AnalyticsPageView } = await import('./src/lib/models.ts');
+
+      const { sessionId, pageUrl, pageTitle, timeOnPage } = req.body;
+
+      if (!sessionId) {
+        res.json({ success: true }); // Silent fail
+        return;
+      }
+
+      // Update session page views count
+      await AnalyticsSession.updateOne(
+        { sessionId },
+        { 
+          $inc: { pageViews: 1 },
+          $set: { endedAt: new Date().toISOString() }
+        }
+      );
+
+      // Record page view
+      const pageView = new AnalyticsPageView({
+        sessionId,
+        pageUrl,
+        pageTitle,
+        timestamp: new Date().toISOString(),
+        timeOnPage: timeOnPage || undefined,
+      });
+
+      await pageView.save();
+
+      res.json({ success: true });
+    } catch (error) {
+      console.error('Analytics pageview error:', error);
+      // Don't fail the request, just log the error
+      res.json({ success: false, error: 'Analytics temporarily unavailable' });
+    }
+  });
+
+  // Analytics: Track Event
+  app.post('/api/analytics/event', async (req, res) => {
+    try {
+      await connectDB();
+      const { AnalyticsEvent } = await import('./src/lib/models.ts');
+
+      const {
+        sessionId,
+        eventType,
+        eventCategory,
+        eventAction,
+        eventLabel,
+        eventValue,
+        pageUrl,
+        metadata,
+      } = req.body;
+
+      if (!sessionId) {
+        res.json({ success: true }); // Silent fail
+        return;
+      }
+
+      const event = new AnalyticsEvent({
+        sessionId,
+        eventType,
+        eventCategory,
+        eventAction,
+        eventLabel,
+        eventValue,
+        pageUrl,
+        timestamp: new Date().toISOString(),
+        metadata,
+      });
+
+      await event.save();
+
+      res.json({ success: true });
+    } catch (error) {
+      console.error('Analytics event error:', error);
+      // Don't fail the request, just log the error
+      res.json({ success: false, error: 'Analytics temporarily unavailable' });
+    }
+  });
+
+  // Analytics: Track Interaction
+  app.post('/api/analytics/interaction', async (req, res) => {
+    try {
+      await connectDB();
+      const { AnalyticsSession } = await import('./src/lib/models.ts');
+
+      const { sessionId } = req.body;
+
+      if (!sessionId) {
+        res.json({ success: true }); // Silent fail
+        return;
+      }
+
+      await AnalyticsSession.updateOne(
+        { sessionId },
+        { 
+          $set: { 
+            hasInteraction: true,
+            bounced: false,
+            endedAt: new Date().toISOString()
+          }
+        }
+      );
+
+      broadcastRealtimeUpdate();
+      res.json({ success: true });
+    } catch (error) {
+      console.error('Analytics interaction error:', error);
+      // Don't fail the request, just log the error
+      res.json({ success: false, error: 'Analytics temporarily unavailable' });
+    }
+  });
+
+  // Analytics: Track Conversion
+  app.post('/api/analytics/conversion', async (req, res) => {
+    try {
+      await connectDB();
+      const { AnalyticsSession, AnalyticsEvent } = await import('./src/lib/models.ts');
+
+      const { sessionId, conversionType, value, metadata } = req.body;
+
+      // Update session
+      await AnalyticsSession.updateOne(
+        { sessionId },
+        { 
+          $set: { 
+            hasConversion: true,
+            hasInteraction: true,
+            bounced: false,
+            endedAt: new Date().toISOString()
+          }
+        }
+      );
+
+      // Record conversion event
+      const event = new AnalyticsEvent({
+        sessionId,
+        eventType: 'purchase_complete',
+        eventCategory: 'conversion',
+        eventAction: conversionType,
+        eventValue: value,
+        pageUrl: req.headers.referer || 'unknown',
+        timestamp: new Date().toISOString(),
+        metadata,
+      });
+
+      await event.save();
+
+      res.json({ success: true });
+    } catch (error) {
+      console.error('Analytics conversion error:', error);
+      res.status(500).json({ error: 'Failed to track conversion' });
+    }
+  });
+
+  // Analytics: End Session
+  app.post('/api/analytics/session/end', async (req, res) => {
+    try {
+      await connectDB();
+      const { AnalyticsSession } = await import('./src/lib/models.ts');
+
+      const { sessionId } = req.body;
+
+      const session = await AnalyticsSession.findOne({ sessionId });
+      
+      if (session && !session.endedAt) {
+        const startTime = new Date(session.startedAt).getTime();
+        const endTime = Date.now();
+        const duration = Math.round((endTime - startTime) / 1000); // seconds
+
+        // If no interaction and only 1 page view, mark as bounced
+        const bounced = !session.hasInteraction && session.pageViews <= 1;
+
+        await AnalyticsSession.updateOne(
+          { sessionId },
+          { 
+            $set: { 
+              endedAt: new Date().toISOString(),
+              duration,
+              bounced
+            }
+          }
+        );
+      }
+
+      res.json({ success: true });
+    } catch (error) {
+      console.error('Analytics session end error:', error);
+      res.status(500).json({ error: 'Failed to end session' });
+    }
+  });
+
+  // ==================== ANALYTICS DASHBOARD API ====================
+  
+  // Get Analytics Summary
+  app.get('/api/admin/analytics/summary', requireAdmin, async (req, res) => {
+    try {
+      await connectDB();
+      const { AnalyticsSession, AnalyticsEvent, AnalyticsDailySummary } = await import('./src/lib/models.ts');
+
+      const date = typeof req.query.date === 'string' ? req.query.date : new Date().toISOString().split('T')[0];
+
+      // Try to get cached daily summary first
+      const cached = await AnalyticsDailySummary.findOne({ date });
+
+      if (cached) {
+        return res.json(cached.toObject());
+      }
+
+      {
+        // Calculate on the fly
+        const startOfDay = new Date(date + 'T00:00:00.000Z');
+        const endOfDay = new Date(date + 'T23:59:59.999Z');
+
+        const sessions = await AnalyticsSession.find({
+          startedAt: { $gte: startOfDay.toISOString(), $lte: endOfDay.toISOString() }
+        });
+
+        const events = await AnalyticsEvent.find({
+          timestamp: { $gte: startOfDay.toISOString(), $lte: endOfDay.toISOString() }
+        });
+
+        const totalSessions = sessions.length;
+        const totalInteractions = sessions.filter(s => s.hasInteraction).length;
+        const totalConversions = sessions.filter(s => s.hasConversion).length;
+        const bouncedSessions = sessions.filter(s => s.bounced).length;
+        const totalPageViews = sessions.reduce((sum, s) => sum + s.pageViews, 0);
+        
+        const deviceBreakdown = {
+          desktop: sessions.filter(s => s.device === 'desktop').length,
+          mobile: sessions.filter(s => s.device === 'mobile').length,
+          tablet: sessions.filter(s => s.device === 'tablet').length,
+        };
+
+        const summary = {
+          date,
+          totalVisitors: totalSessions,
+          totalSessions,
+          totalPageViews,
+          totalInteractions,
+          totalConversions,
+          bounceRate: totalSessions > 0 ? Math.round((bouncedSessions / totalSessions) * 100) : 0,
+          conversionRate: totalSessions > 0 ? Math.round((totalConversions / totalSessions) * 100) : 0,
+          avgSessionDuration: 0,
+          deviceBreakdown,
+        };
+
+        return res.json(summary);
+      }
+    } catch (error) {
+      console.error('Analytics summary error:', error);
+      res.status(500).json({ error: 'Failed to get analytics summary' });
+    }
+  });
+
+  // Get Analytics Sessions (with filters)
+  app.get('/api/admin/analytics/sessions', requireAdmin, async (req, res) => {
+    try {
+      await connectDB();
+      const { AnalyticsSession } = await import('./src/lib/models.ts');
+
+      const date = typeof req.query.date === 'string' ? req.query.date : new Date().toISOString().split('T')[0];
+      const page = parseInt(req.query.page as string) || 1;
+      const limit = parseInt(req.query.limit as string) || 50;
+
+      const startOfDay = new Date(date + 'T00:00:00.000Z');
+      const endOfDay = new Date(date + 'T23:59:59.999Z');
+
+      const sessions = await AnalyticsSession.find({
+        startedAt: { $gte: startOfDay.toISOString(), $lte: endOfDay.toISOString() }
+      })
+        .sort({ startedAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit);
+
+      const total = await AnalyticsSession.countDocuments({
+        startedAt: { $gte: startOfDay.toISOString(), $lte: endOfDay.toISOString() }
+      });
+
+      res.json({
+        sessions,
+        pagination: {
+          page,
+          limit,
+          total,
+          pages: Math.ceil(total / limit),
+        }
+      });
+    } catch (error) {
+      console.error('Analytics sessions error:', error);
+      res.status(500).json({ error: 'Failed to get sessions' });
+    }
+  });
+
+  // Get Real-time Active Visitors (REST)
+  app.get('/api/admin/analytics/realtime', requireAdmin, async (req, res) => {
+    try {
+      await connectDB();
+      const { AnalyticsSession } = await import('./src/lib/models.ts');
+
+      // Get sessions active in the last 5 minutes
+      const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000).toISOString();
+
+      const activeSessions = await AnalyticsSession.find({
+        $or: [
+          { endedAt: { $gte: fiveMinutesAgo } },
+          { endedAt: { $exists: false } }
+        ],
+        startedAt: { $gte: fiveMinutesAgo }
+      });
+
+      res.json({
+        activeVisitors: activeSessions.length,
+        sessions: activeSessions.map(s => ({
+          sessionId: s.sessionId,
+          country: s.country,
+          city: s.city,
+          device: s.device,
+          browser: s.browser,
+          os: s.os,
+          pageViews: s.pageViews,
+          hasInteraction: s.hasInteraction,
+          hasConversion: s.hasConversion,
+          startedAt: s.startedAt,
+        }))
+      });
+    } catch (error) {
+      console.error('Analytics realtime error:', error);
+      res.status(500).json({ error: 'Failed to get realtime data' });
+    }
+  });
+
+  // ── Realtime Analytics: Server-Sent Events Stream ──
+  app.get('/api/admin/analytics/realtime/stream', async (req, res) => {
+    // For SSE, EventSource can't send headers — accept token via query param
+    const token = typeof req.query.token === 'string' ? req.query.token : extractBearer(req);
+    const payload = verifyToken(token);
+    if (!payload) {
+      res.status(403).json({ error: 'Admin access required' });
+      return;
+    }
+    const user = store.users.find((u) => u.id === payload.uid);
+    if (!user || user.role !== 'admin') {
+      res.status(403).json({ error: 'Admin access required' });
+      return;
+    }
+    // SSE headers
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders();
+
+    // Add this client to the set
+    realtimeClients.add(res);
+
+    // Send initial ping
+    res.write(`data: ${JSON.stringify({ type: 'connected', ts: Date.now() })}\n\n`);
+
+    // Send heartbeat every 25s to keep connection alive
+    const heartbeat = setInterval(() => {
+      try {
+        res.write(`: heartbeat\n\n`);
+      } catch {
+        clearInterval(heartbeat);
+        realtimeClients.delete(res);
+      }
+    }, 25_000);
+
+    // Auto-push realtime data every 10s
+    const pushData = setInterval(async () => {
+      try {
+        await connectDB();
+        const { AnalyticsSession } = await import('./src/lib/models.ts');
+        const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000).toISOString();
+        const sessions = await AnalyticsSession.find({
+          $or: [
+            { endedAt: { $gte: fiveMinutesAgo } },
+            { endedAt: { $exists: false } }
+          ],
+          startedAt: { $gte: fiveMinutesAgo }
+        });
+        const payload = JSON.stringify({
+          type: 'realtime',
+          ts: Date.now(),
+          activeVisitors: sessions.length,
+          sessions: sessions.map(s => ({
+            sessionId: s.sessionId,
+            country: s.country,
+            city: s.city,
+            device: s.device,
+            pageViews: s.pageViews,
+            hasInteraction: s.hasInteraction,
+            startedAt: s.startedAt,
+          }))
+        });
+        res.write(`data: ${payload}\n\n`);
+      } catch {
+        // Ignore if client disconnected
+      }
+    }, 10_000);
+
+    // Cleanup on client disconnect
+    req.on('close', () => {
+      clearInterval(heartbeat);
+      clearInterval(pushData);
+      realtimeClients.delete(res);
+    });
+  });
+
+  // Get Analytics by Country
+  app.get('/api/admin/analytics/countries', requireAdmin, async (req, res) => {
+    try {
+      await connectDB();
+      const { AnalyticsSession } = await import('./src/lib/models.ts');
+
+      const date = typeof req.query.date === 'string' ? req.query.date : new Date().toISOString().split('T')[0];
+      
+      const startOfDay = new Date(date + 'T00:00:00.000Z');
+      const endOfDay = new Date(date + 'T23:59:59.999Z');
+
+      const sessions = await AnalyticsSession.find({
+        startedAt: { $gte: startOfDay.toISOString(), $lte: endOfDay.toISOString() }
+      });
+
+      const countryCounts: Record<string, number> = {};
+      
+      sessions.forEach(session => {
+        const country = session.country || 'Unknown';
+        countryCounts[country] = (countryCounts[country] || 0) + 1;
+      });
+
+      const countries = Object.entries(countryCounts)
+        .map(([country, count]) => ({ country, visitors: count }))
+        .sort((a, b) => b.visitors - a.visitors);
+
+      res.json({ countries });
+    } catch (error) {
+      console.error('Analytics countries error:', error);
+      res.status(500).json({ error: 'Failed to get country data' });
+    }
+  });
+
+  // Get Analytics Events
+  app.get('/api/admin/analytics/events', requireAdmin, async (req, res) => {
+    try {
+      await connectDB();
+      const { AnalyticsEvent } = await import('./src/lib/models.ts');
+
+      const date = typeof req.query.date === 'string' ? req.query.date : new Date().toISOString().split('T')[0];
+      const eventType = req.query.eventType as string;
+      
+      const startOfDay = new Date(date + 'T00:00:00.000Z');
+      const endOfDay = new Date(date + 'T23:59:59.999Z');
+
+      const query: any = {
+        timestamp: { $gte: startOfDay.toISOString(), $lte: endOfDay.toISOString() }
+      };
+
+      if (eventType) {
+        query.eventType = eventType;
+      }
+
+      const events = await AnalyticsEvent.find(query)
+        .sort({ timestamp: -1 })
+        .limit(100);
+
+      res.json({ events });
+    } catch (error) {
+      console.error('Analytics events error:', error);
+      res.status(500).json({ error: 'Failed to get events' });
+    }
+  });
+
+  // ==================== ANALYTICS CLEANUP API ====================
+
+  // Get Cleanup Status (database size, records count)
+  app.get('/api/admin/analytics/cleanup/status', requireAdmin, async (_req, res) => {
+    try {
+      const { getCleanupStatus } = await import('./src/lib/analytics-cleanup.ts');
+      const status = await getCleanupStatus();
+      res.json(status);
+    } catch (error) {
+      console.error('Get cleanup status error:', error);
+      res.status(500).json({ error: 'Failed to get cleanup status' });
+    }
+  });
+
+  // Manual Cleanup Trigger (Admin can clear all data manually)
+  app.post('/api/admin/analytics/cleanup/trigger', requireAdmin, async (_req, res) => {
+    try {
+      const { triggerManualCleanup } = await import('./src/lib/analytics-cleanup.ts');
+      const result = await triggerManualCleanup();
+      
+      if (result.success) {
+        res.json(result);
+      } else {
+        res.status(500).json(result);
+      }
+    } catch (error) {
+      console.error('Manual cleanup error:', error);
+      res.status(500).json({ 
+        success: false, 
+        message: error instanceof Error ? error.message : 'Unknown error',
+        stats: { sessionsDeleted: 0, pageViewsDeleted: 0, eventsDeleted: 0, summariesDeleted: 0 }
+      });
+    }
+  });
+
+  // ==================== END ANALYTICS API ====================
+
   // Public bootstrap
   app.get('/api/public/bootstrap', (_req, res) => {
     const activePlans = store.plans.filter((p) => p.active);
@@ -917,10 +1775,1223 @@ ${JSON.stringify(payloadForTranslation)}`;
     res.json({ user: sanitizeUser(adminUser), token });
   });
 
+  // ==================== CLIENT ACCOUNT SYSTEM ====================
+  
+  // Client Registration
+  app.post('/api/client/register', async (req, res) => {
+    try {
+      await connectDB();
+      const { ClientAccount } = await import('./src/lib/models.ts');
+      const { hashPassword, signClientToken, isValidEmail, sanitizeClientAccount } = await import('./src/lib/client-auth.ts');
+
+      const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+      const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+      const phone = typeof req.body?.phone === 'string' ? req.body.phone.trim() : undefined;
+      const password = typeof req.body?.password === 'string' ? req.body.password : '';
+
+      // Validation
+      if (!name || name.length < 2) {
+        res.status(400).json({ error: 'Please enter your full name (at least 2 characters).' });
+        return;
+      }
+
+      if (!email || !isValidEmail(email)) {
+        res.status(400).json({ error: 'Please enter a valid email address.' });
+        return;
+      }
+
+      if (!password || password.length < 6) {
+        res.status(400).json({ error: 'Password must be at least 6 characters long.' });
+        return;
+      }
+
+      // Check if email already exists
+      const existingAccount = await ClientAccount.findOne({ email });
+      if (existingAccount) {
+        res.status(409).json({ error: 'An account with this email already exists.' });
+        return;
+      }
+
+      // Hash password
+      const { hash, salt } = hashPassword(password);
+
+      // Create new client account
+      const clientAccount = new ClientAccount({
+        id: `client-${crypto.randomUUID()}`,
+        name,
+        email,
+        phone,
+        passwordHash: hash,
+        passwordSalt: salt,
+        accountStatus: 'pending_activation',
+        hasActiveSubscription: false,
+        lastSubscriptionCheck: new Date().toISOString(),
+        createdAt: new Date().toISOString(),
+      });
+
+      await clientAccount.save();
+
+      // Generate token
+      const token = signClientToken(clientAccount.id);
+
+      console.log(`✅ New client registered: ${email} (${clientAccount.id})`);
+
+      res.json({
+        account: sanitizeClientAccount(clientAccount),
+        token,
+        message: 'Account created successfully! You can now purchase a subscription plan.',
+      });
+    } catch (error) {
+      console.error('Client registration error:', error);
+      res.status(500).json({ error: 'Failed to create account. Please try again.' });
+    }
+  });
+
+  // Client Login
+  app.post('/api/client/login', async (req, res) => {
+    try {
+      await connectDB();
+      const { ClientAccount } = await import('./src/lib/models.ts');
+      const { verifyPassword, signClientToken, sanitizeClientAccount } = await import('./src/lib/client-auth.ts');
+
+      const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+      const password = typeof req.body?.password === 'string' ? req.body.password : '';
+
+      if (!email || !password) {
+        res.status(400).json({ error: 'Please enter your email and password.' });
+        return;
+      }
+
+      // Find client account
+      const clientAccount = await ClientAccount.findOne({ email });
+
+      if (!clientAccount || !verifyPassword(password, clientAccount.passwordHash, clientAccount.passwordSalt)) {
+        res.status(401).json({ error: 'Invalid email or password.' });
+        return;
+      }
+
+      // Check if account is suspended
+      if (clientAccount.accountStatus === 'suspended') {
+        res.status(403).json({ error: 'Your account has been suspended. Please contact support.' });
+        return;
+      }
+
+      // Generate token
+      const token = signClientToken(clientAccount.id);
+
+      console.log(`✅ Client logged in: ${email} (${clientAccount.id})`);
+
+      res.json({
+        account: sanitizeClientAccount(clientAccount),
+        token,
+      });
+    } catch (error) {
+      console.error('Client login error:', error);
+      res.status(500).json({ error: 'Login failed. Please try again.' });
+    }
+  });
+
+  // Get Client Profile
+  app.get('/api/client/me', async (req, res) => {
+    try {
+      const { requireClientAuth, sanitizeClientAccount } = await import('./src/lib/client-auth.ts');
+      
+      // Manually check auth
+      const { extractBearer, verifyToken } = await import('./src/lib/client-auth.ts');
+      const token = extractBearer(req);
+      const payload = verifyToken(token);
+      
+      if (!payload || payload.type !== 'client') {
+        res.status(401).json({ error: 'Client authentication required.' });
+        return;
+      }
+
+      await connectDB();
+      const { ClientAccount } = await import('./src/lib/models.ts');
+
+      const clientAccount = await ClientAccount.findOne({ id: payload.clientId });
+
+      if (!clientAccount) {
+        res.status(404).json({ error: 'Account not found.' });
+        return;
+      }
+
+      res.json({ account: sanitizeClientAccount(clientAccount) });
+    } catch (error) {
+      console.error('Get client profile error:', error);
+      res.status(500).json({ error: 'Failed to load account information.' });
+    }
+  });
+
+  // Request Subscription (with payment proof)
+  app.post('/api/client/subscription/request', async (req, res) => {
+    try {
+      const { extractBearer, verifyToken } = await import('./src/lib/client-auth.ts');
+      const token = extractBearer(req);
+      const payload = verifyToken(token);
+      
+      if (!payload || payload.type !== 'client') {
+        res.status(401).json({ error: 'Client authentication required.' });
+        return;
+      }
+
+      await connectDB();
+      const { ClientAccount, PendingSubscription, Plan } = await import('./src/lib/models.ts');
+      const { generateOrderNumber, isValidDataUrl } = await import('./src/lib/client-auth.ts');
+
+      const clientAccount = await ClientAccount.findOne({ id: payload.clientId });
+
+      if (!clientAccount) {
+        res.status(404).json({ error: 'Account not found.' });
+        return;
+      }
+
+      const planId = typeof req.body?.planId === 'string' ? req.body.planId : '';
+      const paymentProofUrl = typeof req.body?.paymentProofUrl === 'string' ? req.body.paymentProofUrl : '';
+      const binanceTxId = typeof req.body?.binanceTxId === 'string' ? req.body.binanceTxId.trim() : undefined;
+      const customerNote = typeof req.body?.customerNote === 'string' ? req.body.customerNote.trim() : undefined;
+
+      // Validation
+      if (!planId) {
+        res.status(400).json({ error: 'Please select a subscription plan.' });
+        return;
+      }
+
+      if (!paymentProofUrl || !isValidDataUrl(paymentProofUrl)) {
+        res.status(400).json({ error: 'Please upload a valid payment proof screenshot.' });
+        return;
+      }
+
+      // Check if plan exists
+      const plan = await Plan.findOne({ id: planId });
+
+      if (!plan || !plan.active) {
+        res.status(404).json({ error: 'Selected plan not found or is no longer available.' });
+        return;
+      }
+
+      // Create pending subscription
+      const pendingSubscription = new PendingSubscription({
+        id: `pending-${crypto.randomUUID()}`,
+        clientAccountId: clientAccount.id,
+        orderNumber: generateOrderNumber(),
+        planId: plan.id,
+        planTitle: plan.title,
+        priceUsdt: plan.priceUsdt,
+        durationDays: plan.durationDays,
+        paymentProofUrl,
+        binanceTxId,
+        customerNote,
+        status: 'pending',
+        createdAt: new Date().toISOString(),
+      });
+
+      await pendingSubscription.save();
+
+      console.log(`📝 New subscription request: ${pendingSubscription.orderNumber} by ${clientAccount.email}`);
+
+      res.json({
+        subscription: {
+          id: pendingSubscription.id,
+          orderNumber: pendingSubscription.orderNumber,
+          planTitle: pendingSubscription.planTitle,
+          priceUsdt: pendingSubscription.priceUsdt,
+          status: pendingSubscription.status,
+          createdAt: pendingSubscription.createdAt,
+        },
+        message: 'Subscription request submitted successfully! Please wait for admin approval.',
+      });
+    } catch (error) {
+      console.error('Subscription request error:', error);
+      res.status(500).json({ error: 'Failed to submit subscription request.' });
+    }
+  });
+
+  // Get Client Subscriptions
+  app.get('/api/client/subscriptions', async (req, res) => {
+    try {
+      const { extractBearer, verifyToken } = await import('./src/lib/client-auth.ts');
+      const token = extractBearer(req);
+      const payload = verifyToken(token);
+      
+      if (!payload || payload.type !== 'client') {
+        res.status(401).json({ error: 'Client authentication required.' });
+        return;
+      }
+
+      await connectDB();
+      const { PendingSubscription, Order } = await import('./src/lib/models.ts');
+
+      // Get pending subscriptions
+      const pendingSubscriptions = await PendingSubscription.find({ 
+        clientAccountId: payload.clientId 
+      }).sort({ createdAt: -1 });
+
+      // Get approved/active subscriptions from Order collection
+      const activeOrders = await Order.find({
+        userId: payload.clientId,
+        status: { $in: ['active', 'pending'] }
+      }).sort({ createdAt: -1 });
+
+      res.json({
+        pending: pendingSubscriptions.map(sub => ({
+          id: sub.id,
+          orderNumber: sub.orderNumber,
+          planTitle: sub.planTitle,
+          priceUsdt: sub.priceUsdt,
+          durationDays: sub.durationDays,
+          status: sub.status,
+          adminNote: sub.adminNote,
+          createdAt: sub.createdAt,
+          reviewedAt: sub.reviewedAt,
+        })),
+        active: activeOrders.map(order => ({
+          id: order.id,
+          orderNumber: order.id,
+          planTitle: order.planTitle,
+          status: order.status,
+          activatedAt: order.activatedAt,
+          expiresAt: order.expiresAt,
+          credentials: order.credentials,
+        })),
+      });
+    } catch (error) {
+      console.error('Get subscriptions error:', error);
+      res.status(500).json({ error: 'Failed to load subscriptions.' });
+    }
+  });
+
+  // ==================== CLIENT CHAT ENDPOINTS ====================
+
+  // Get Client Chat Thread
+  app.get('/api/client/chat', async (req, res) => {
+    try {
+      const { extractBearer, verifyToken } = await import('./src/lib/client-auth.ts');
+      const token = extractBearer(req);
+      const payload = verifyToken(token);
+      
+      if (!payload || payload.type !== 'client') {
+        res.status(401).json({ error: 'Client authentication required.' });
+        return;
+      }
+
+      await connectDB();
+      const { ClientChat, ClientAccount } = await import('./src/lib/models.ts');
+
+      // Get or create chat thread
+      let chatThread = await ClientChat.findOne({ clientAccountId: payload.clientId });
+      
+      if (!chatThread) {
+        // Create new chat thread
+        const clientAccount = await ClientAccount.findOne({ id: payload.clientId });
+        if (!clientAccount) {
+          res.status(404).json({ error: 'Client account not found.' });
+          return;
+        }
+
+        chatThread = new ClientChat({
+          id: `clientchat-${crypto.randomUUID()}`,
+          clientAccountId: payload.clientId,
+          messages: [],
+          unreadByAdmin: 0,
+          unreadByClient: 0,
+          lastMessageAt: new Date().toISOString(),
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        });
+
+        await chatThread.save();
+      }
+
+      // Mark messages as read by client
+      if (chatThread.unreadByClient > 0) {
+        chatThread.unreadByClient = 0;
+        await chatThread.save();
+      }
+
+      res.json({
+        thread: {
+          id: chatThread.id,
+          messages: chatThread.messages,
+          unreadByClient: chatThread.unreadByClient,
+          lastMessageAt: chatThread.lastMessageAt,
+        }
+      });
+    } catch (error) {
+      console.error('Get client chat error:', error);
+      res.status(500).json({ error: 'Failed to load chat.' });
+    }
+  });
+
+  // Send Client Chat Message
+  app.post('/api/client/chat/message', async (req, res) => {
+    try {
+      const { extractBearer, verifyToken } = await import('./src/lib/client-auth.ts');
+      const token = extractBearer(req);
+      const payload = verifyToken(token);
+      
+      if (!payload || payload.type !== 'client') {
+        res.status(401).json({ error: 'Client authentication required.' });
+        return;
+      }
+
+      const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
+      
+      if (!text || text.length === 0) {
+        res.status(400).json({ error: 'Message text is required.' });
+        return;
+      }
+
+      if (text.length > 2000) {
+        res.status(400).json({ error: 'Message too long (max 2000 characters).' });
+        return;
+      }
+
+      await connectDB();
+      const { ClientChat, ClientAccount } = await import('./src/lib/models.ts');
+
+      // Get client account
+      const clientAccount = await ClientAccount.findOne({ id: payload.clientId });
+      if (!clientAccount) {
+        res.status(404).json({ error: 'Client account not found.' });
+        return;
+      }
+
+      // Get or create chat thread
+      let chatThread = await ClientChat.findOne({ clientAccountId: payload.clientId });
+      
+      if (!chatThread) {
+        chatThread = new ClientChat({
+          id: `clientchat-${crypto.randomUUID()}`,
+          clientAccountId: payload.clientId,
+          messages: [],
+          unreadByAdmin: 0,
+          unreadByClient: 0,
+          lastMessageAt: new Date().toISOString(),
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        });
+      }
+
+      // Create message
+      const message = {
+        id: `msg-${crypto.randomUUID()}`,
+        senderId: payload.clientId,
+        senderType: 'client' as const,
+        senderName: clientAccount.name,
+        text,
+        createdAt: new Date().toISOString(),
+      };
+
+      chatThread.messages.push(message);
+      chatThread.unreadByAdmin += 1;
+      chatThread.unreadByClient = 0; // Reset client unread
+      chatThread.lastMessageAt = message.createdAt;
+      chatThread.updatedAt = message.createdAt;
+
+      await chatThread.save();
+
+      console.log(`💬 New client message from ${clientAccount.email}`);
+
+      res.json({
+        message: 'Message sent successfully.',
+        thread: {
+          id: chatThread.id,
+          messages: chatThread.messages,
+          unreadByClient: chatThread.unreadByClient,
+          lastMessageAt: chatThread.lastMessageAt,
+        }
+      });
+    } catch (error) {
+      console.error('Send client chat message error:', error);
+      res.status(500).json({ error: 'Failed to send message.' });
+    }
+  });
+
+  // Legacy register endpoint (keep for backward compatibility)
   app.post('/api/auth/register', (_req, res) => {
-    res.status(403).json({
-      error: 'Client accounts are opened exclusively when purchasing a subscription plan.',
+    res.status(410).json({
+      error: 'This endpoint is deprecated. Please use /api/client/register instead.',
+      redirectTo: '/api/client/register'
     });
+  });
+
+  // ==================== ADMIN ACCOUNT SYSTEM ====================
+  
+  // Admin Setup (First-time only)
+  app.post('/api/admin/setup', async (req, res) => {
+    try {
+      await connectDB();
+      const { AdminAccount } = await import('./src/lib/models.ts');
+      const { hashPassword, signAdminToken, isValidEmail, sanitizeAdminAccount } = await import('./src/lib/client-auth.ts');
+
+      // Check if any admin already exists
+      const existingAdmin = await AdminAccount.findOne({});
+      if (existingAdmin) {
+        res.status(409).json({ error: 'Admin account already exists. Please use login.' });
+        return;
+      }
+
+      const name = typeof req.body?.name === 'string' ? req.body.name.trim() : 'Platform Admin';
+      const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+      const password = typeof req.body?.password === 'string' ? req.body.password : '';
+
+      if (!email || !isValidEmail(email)) {
+        res.status(400).json({ error: 'Please enter a valid email address.' });
+        return;
+      }
+
+      if (!password || password.length < 6) {
+        res.status(400).json({ error: 'Password must be at least 6 characters long.' });
+        return;
+      }
+
+      // Hash password
+      const { hash, salt } = hashPassword(password);
+
+      // Create admin account
+      const adminAccount = new AdminAccount({
+        id: `admin-${crypto.randomUUID()}`,
+        name,
+        email,
+        passwordHash: hash,
+        passwordSalt: salt,
+        permissions: ['all'], // Full permissions
+        createdAt: new Date().toISOString(),
+        lastLoginAt: new Date().toISOString(),
+      });
+
+      await adminAccount.save();
+
+      // Generate token
+      const token = signAdminToken(adminAccount.id);
+
+      console.log(`✅ Admin account created: ${email}`);
+
+      res.json({
+        admin: sanitizeAdminAccount(adminAccount),
+        token,
+        message: 'Admin account created successfully!',
+      });
+    } catch (error) {
+      console.error('Admin setup error:', error);
+      res.status(500).json({ error: 'Failed to create admin account.' });
+    }
+  });
+
+  // Admin Login
+  app.post('/api/admin/login', async (req, res) => {
+    try {
+      await connectDB();
+      const { AdminAccount } = await import('./src/lib/models.ts');
+      const { verifyPassword, signAdminToken, sanitizeAdminAccount } = await import('./src/lib/client-auth.ts');
+
+      const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+      const password = typeof req.body?.password === 'string' ? req.body.password : '';
+
+      if (!email || !password) {
+        res.status(400).json({ error: 'Please enter your email and password.' });
+        return;
+      }
+
+      // Find admin account
+      const adminAccount = await AdminAccount.findOne({ email });
+
+      if (!adminAccount || !verifyPassword(password, adminAccount.passwordHash, adminAccount.passwordSalt)) {
+        res.status(401).json({ error: 'Invalid admin credentials.' });
+        return;
+      }
+
+      // Update last login
+      adminAccount.lastLoginAt = new Date().toISOString();
+      await adminAccount.save();
+
+      // Generate token
+      const token = signAdminToken(adminAccount.id);
+
+      console.log(`✅ Admin logged in: ${email}`);
+
+      res.json({
+        admin: sanitizeAdminAccount(adminAccount),
+        token,
+      });
+    } catch (error) {
+      console.error('Admin login error:', error);
+      res.status(500).json({ error: 'Login failed. Please try again.' });
+    }
+  });
+
+  // Get Admin Profile
+  app.get('/api/admin/me', async (req, res) => {
+    try {
+      const { extractBearer, verifyToken } = await import('./src/lib/client-auth.ts');
+      const token = extractBearer(req);
+      const payload = verifyToken(token);
+      
+      if (!payload || payload.type !== 'admin') {
+        res.status(401).json({ error: 'Admin authentication required.' });
+        return;
+      }
+
+      await connectDB();
+      const { AdminAccount } = await import('./src/lib/models.ts');
+      const { sanitizeAdminAccount } = await import('./src/lib/client-auth.ts');
+
+      const adminAccount = await AdminAccount.findOne({ id: payload.adminId });
+
+      if (!adminAccount) {
+        res.status(404).json({ error: 'Admin account not found.' });
+        return;
+      }
+
+      res.json({ admin: sanitizeAdminAccount(adminAccount) });
+    } catch (error) {
+      console.error('Get admin profile error:', error);
+      res.status(500).json({ error: 'Failed to load admin information.' });
+    }
+  });
+
+  // Admin: Get All Pending Subscription Requests
+  app.get('/api/admin/subscriptions/pending', async (req, res) => {
+    try {
+      const { extractBearer, verifyToken } = await import('./src/lib/client-auth.ts');
+      const token = extractBearer(req);
+      const payload = verifyToken(token);
+      
+      if (!payload || payload.type !== 'admin') {
+        res.status(401).json({ error: 'Admin authentication required.' });
+        return;
+      }
+
+      await connectDB();
+      const { PendingSubscription, ClientAccount } = await import('./src/lib/models.ts');
+
+      const pendingRequests = await PendingSubscription.find({ status: 'pending' })
+        .sort({ createdAt: -1 });
+
+      // Enrich with client account info
+      const enrichedRequests = await Promise.all(
+        pendingRequests.map(async (request) => {
+          const client = await ClientAccount.findOne({ id: request.clientAccountId });
+          return {
+            id: request.id,
+            orderNumber: request.orderNumber,
+            clientName: client?.name || 'Unknown',
+            clientEmail: client?.email || 'Unknown',
+            planTitle: request.planTitle,
+            priceUsdt: request.priceUsdt,
+            durationDays: request.durationDays,
+            paymentProofUrl: request.paymentProofUrl,
+            binanceTxId: request.binanceTxId,
+            customerNote: request.customerNote,
+            createdAt: request.createdAt,
+          };
+        })
+      );
+
+      res.json({ requests: enrichedRequests });
+    } catch (error) {
+      console.error('Get pending subscriptions error:', error);
+      res.status(500).json({ error: 'Failed to load pending requests.' });
+    }
+  });
+
+  // Admin: Approve Subscription Request
+  app.post('/api/admin/subscriptions/:id/approve', async (req, res) => {
+    try {
+      const { extractBearer, verifyToken } = await import('./src/lib/client-auth.ts');
+      const token = extractBearer(req);
+      const payload = verifyToken(token);
+      
+      if (!payload || payload.type !== 'admin') {
+        res.status(401).json({ error: 'Admin authentication required.' });
+        return;
+      }
+
+      await connectDB();
+      const { PendingSubscription, ClientAccount, Order } = await import('./src/lib/models.ts');
+
+      const subscriptionId = req.params.id;
+      const adminNote = typeof req.body?.adminNote === 'string' ? req.body.adminNote.trim() : undefined;
+      const credentials = req.body?.credentials; // { username, password, serverUrl, macAddress }
+
+      // Find pending subscription
+      const pendingSubscription = await PendingSubscription.findOne({ id: subscriptionId });
+
+      if (!pendingSubscription) {
+        res.status(404).json({ error: 'Subscription request not found.' });
+        return;
+      }
+
+      if (pendingSubscription.status !== 'pending') {
+        res.status(400).json({ error: 'This request has already been processed.' });
+        return;
+      }
+
+      // Update pending subscription status
+      pendingSubscription.status = 'approved';
+      pendingSubscription.reviewedAt = new Date().toISOString();
+      pendingSubscription.reviewedBy = payload.adminId;
+      pendingSubscription.adminNote = adminNote;
+      await pendingSubscription.save();
+
+      // Create active order
+      const now = new Date();
+      const expiresAt = new Date(now.getTime() + pendingSubscription.durationDays * 24 * 60 * 60 * 1000);
+
+      const order = new Order({
+        id: `order-${crypto.randomUUID()}`,
+        userId: pendingSubscription.clientAccountId,
+        planId: pendingSubscription.planId,
+        planTitle: pendingSubscription.planTitle,
+        quantity: 1,
+        durationDays: pendingSubscription.durationDays,
+        priceUsdt: pendingSubscription.priceUsdt,
+        amountPaidUsdt: pendingSubscription.priceUsdt,
+        paymentProofUrl: pendingSubscription.paymentProofUrl,
+        status: 'active',
+        createdAt: pendingSubscription.createdAt,
+        activatedAt: now.toISOString(),
+        expiresAt: expiresAt.toISOString(),
+        credentials: credentials || {},
+      });
+
+      await order.save();
+
+      // Update client account status
+      const clientAccount = await ClientAccount.findOne({ id: pendingSubscription.clientAccountId });
+      if (clientAccount) {
+        clientAccount.accountStatus = 'active';
+        clientAccount.hasActiveSubscription = true;
+        clientAccount.activatedAt = now.toISOString();
+        clientAccount.lastSubscriptionCheck = now.toISOString();
+        clientAccount.markedForDeletionAt = undefined; // Clear deletion mark
+        await clientAccount.save();
+      }
+
+      console.log(`✅ Subscription approved: ${pendingSubscription.orderNumber}`);
+
+      res.json({
+        message: 'Subscription approved successfully!',
+        order: {
+          id: order.id,
+          status: order.status,
+          activatedAt: order.activatedAt,
+          expiresAt: order.expiresAt,
+        },
+      });
+    } catch (error) {
+      console.error('Approve subscription error:', error);
+      res.status(500).json({ error: 'Failed to approve subscription.' });
+    }
+  });
+
+  // Admin: Reject Subscription Request
+  app.post('/api/admin/subscriptions/:id/reject', async (req, res) => {
+    try {
+      const { extractBearer, verifyToken } = await import('./src/lib/client-auth.ts');
+      const token = extractBearer(req);
+      const payload = verifyToken(token);
+      
+      if (!payload || payload.type !== 'admin') {
+        res.status(401).json({ error: 'Admin authentication required.' });
+        return;
+      }
+
+      await connectDB();
+      const { PendingSubscription } = await import('./src/lib/models.ts');
+
+      const subscriptionId = req.params.id;
+      const adminNote = typeof req.body?.adminNote === 'string' ? req.body.adminNote.trim() : 'Request rejected';
+
+      // Find pending subscription
+      const pendingSubscription = await PendingSubscription.findOne({ id: subscriptionId });
+
+      if (!pendingSubscription) {
+        res.status(404).json({ error: 'Subscription request not found.' });
+        return;
+      }
+
+      if (pendingSubscription.status !== 'pending') {
+        res.status(400).json({ error: 'This request has already been processed.' });
+        return;
+      }
+
+      // Update status
+      pendingSubscription.status = 'rejected';
+      pendingSubscription.reviewedAt = new Date().toISOString();
+      pendingSubscription.reviewedBy = payload.adminId;
+      pendingSubscription.adminNote = adminNote;
+      await pendingSubscription.save();
+
+      console.log(`❌ Subscription rejected: ${pendingSubscription.orderNumber}`);
+
+      res.json({
+        message: 'Subscription request rejected.',
+      });
+    } catch (error) {
+      console.error('Reject subscription error:', error);
+      res.status(500).json({ error: 'Failed to reject subscription.' });
+    }
+  });
+
+  // Admin: Get All Client Accounts
+  app.get('/api/admin/clients', async (req, res) => {
+    try {
+      const { extractBearer, verifyToken } = await import('./src/lib/client-auth.ts');
+      const token = extractBearer(req);
+      const payload = verifyToken(token);
+      
+      if (!payload || payload.type !== 'admin') {
+        res.status(401).json({ error: 'Admin authentication required.' });
+        return;
+      }
+
+      await connectDB();
+      const { ClientAccount, Order } = await import('./src/lib/models.ts');
+
+      const clients = await ClientAccount.find({}).sort({ createdAt: -1 });
+
+      // Get order counts for each client
+      const clientsWithDetails = await Promise.all(
+        clients.map(async (client) => {
+          const orders = await Order.find({ userId: client.id });
+          const activeOrders = orders.filter(o => o.status === 'active');
+          const totalOrders = orders.length;
+
+          return {
+            id: client.id,
+            name: client.name,
+            email: client.email,
+            phone: client.phone,
+            accountStatus: client.accountStatus,
+            hasActiveSubscription: client.hasActiveSubscription,
+            createdAt: client.createdAt,
+            activatedAt: client.activatedAt,
+            markedForDeletionAt: client.markedForDeletionAt,
+            totalOrders,
+            activeOrders: activeOrders.length,
+          };
+        })
+      );
+
+      res.json({
+        clients: clientsWithDetails,
+      });
+    } catch (error) {
+      console.error('Get clients error:', error);
+      res.status(500).json({ error: 'Failed to load clients.' });
+    }
+  });
+
+  // Admin: Suspend Client Account
+  app.post('/api/admin/clients/:clientId/suspend', async (req, res) => {
+    try {
+      const { extractBearer, verifyToken } = await import('./src/lib/client-auth.ts');
+      const token = extractBearer(req);
+      const payload = verifyToken(token);
+      
+      if (!payload || payload.type !== 'admin') {
+        res.status(401).json({ error: 'Admin authentication required.' });
+        return;
+      }
+
+      const { clientId } = req.params;
+      const { reason } = req.body;
+
+      await connectDB();
+      const { ClientAccount } = await import('./src/lib/models.ts');
+
+      const client = await ClientAccount.findOne({ id: clientId });
+      
+      if (!client) {
+        res.status(404).json({ error: 'Client account not found.' });
+        return;
+      }
+
+      if (client.accountStatus === 'suspended') {
+        res.status(400).json({ error: 'Account is already suspended.' });
+        return;
+      }
+
+      // Update account status to suspended
+      client.accountStatus = 'suspended';
+      await client.save();
+
+      res.json({
+        message: 'Account suspended successfully.',
+        client: {
+          id: client.id,
+          name: client.name,
+          email: client.email,
+          accountStatus: client.accountStatus,
+        },
+      });
+    } catch (error) {
+      console.error('Suspend client error:', error);
+      res.status(500).json({ error: 'Failed to suspend account.' });
+    }
+  });
+
+  // Admin: Reactivate Client Account
+  app.post('/api/admin/clients/:clientId/reactivate', async (req, res) => {
+    try {
+      const { extractBearer, verifyToken } = await import('./src/lib/client-auth.ts');
+      const token = extractBearer(req);
+      const payload = verifyToken(token);
+      
+      if (!payload || payload.type !== 'admin') {
+        res.status(401).json({ error: 'Admin authentication required.' });
+        return;
+      }
+
+      const { clientId } = req.params;
+
+      await connectDB();
+      const { ClientAccount } = await import('./src/lib/models.ts');
+
+      const client = await ClientAccount.findOne({ id: clientId });
+      
+      if (!client) {
+        res.status(404).json({ error: 'Client account not found.' });
+        return;
+      }
+
+      if (client.accountStatus === 'active') {
+        res.status(400).json({ error: 'Account is already active.' });
+        return;
+      }
+
+      // Update account status to active
+      client.accountStatus = 'active';
+      await client.save();
+
+      res.json({
+        message: 'Account reactivated successfully.',
+        client: {
+          id: client.id,
+          name: client.name,
+          email: client.email,
+          accountStatus: client.accountStatus,
+        },
+      });
+    } catch (error) {
+      console.error('Reactivate client error:', error);
+      res.status(500).json({ error: 'Failed to reactivate account.' });
+    }
+  });
+
+  // Admin: Delete Client Account (Permanent)
+  app.delete('/api/admin/clients/:clientId', async (req, res) => {
+    try {
+      const { extractBearer, verifyToken } = await import('./src/lib/client-auth.ts');
+      const token = extractBearer(req);
+      const payload = verifyToken(token);
+      
+      if (!payload || payload.type !== 'admin') {
+        res.status(401).json({ error: 'Admin authentication required.' });
+        return;
+      }
+
+      const { clientId } = req.params;
+
+      await connectDB();
+      const { 
+        ClientAccount, 
+        Order, 
+        ClientChat, 
+        PendingSubscription 
+      } = await import('./src/lib/models.ts');
+
+      const client = await ClientAccount.findOne({ id: clientId });
+      
+      if (!client) {
+        res.status(404).json({ error: 'Client account not found.' });
+        return;
+      }
+
+      // Delete all related data
+      await Promise.all([
+        // Delete all orders
+        Order.deleteMany({ userId: clientId }),
+        // Delete chat threads
+        ClientChat.deleteMany({ clientAccountId: clientId }),
+        // Delete pending subscriptions
+        PendingSubscription.deleteMany({ clientAccountId: clientId }),
+        // Delete the client account itself
+        ClientAccount.deleteOne({ id: clientId }),
+      ]);
+
+      res.json({
+        message: 'Client account and all associated data deleted permanently.',
+        deletedClient: {
+          id: client.id,
+          name: client.name,
+          email: client.email,
+        },
+      });
+    } catch (error) {
+      console.error('Delete client error:', error);
+      res.status(500).json({ error: 'Failed to delete account.' });
+    }
+  });
+
+  // Admin: Get Account Cleanup Status
+  app.get('/api/admin/cleanup/status', async (req, res) => {
+    try {
+      const { extractBearer, verifyToken } = await import('./src/lib/client-auth.ts');
+      const token = extractBearer(req);
+      const payload = verifyToken(token);
+      
+      if (!payload || payload.type !== 'admin') {
+        res.status(401).json({ error: 'Admin authentication required.' });
+        return;
+      }
+
+      const { getCleanupStatus } = await import('./src/lib/account-cleanup.ts');
+      const status = await getCleanupStatus();
+
+      res.json(status);
+    } catch (error) {
+      console.error('Get cleanup status error:', error);
+      res.status(500).json({ error: 'Failed to get cleanup status.' });
+    }
+  });
+
+  // Admin: Trigger Manual Cleanup
+  app.post('/api/admin/cleanup/run', async (req, res) => {
+    try {
+      const { extractBearer, verifyToken } = await import('./src/lib/client-auth.ts');
+      const token = extractBearer(req);
+      const payload = verifyToken(token);
+      
+      if (!payload || payload.type !== 'admin') {
+        res.status(401).json({ error: 'Admin authentication required.' });
+        return;
+      }
+
+      const { triggerManualCleanup } = await import('./src/lib/account-cleanup.ts');
+      const result = await triggerManualCleanup();
+
+      res.json({
+        message: 'Manual cleanup completed',
+        result,
+      });
+    } catch (error) {
+      console.error('Manual cleanup error:', error);
+      res.status(500).json({ error: 'Failed to run cleanup.' });
+    }
+  });
+
+  // ==================== ADMIN CHAT ENDPOINTS ====================
+
+  // Admin: Get All Client Chats (Summary List)
+  app.get('/api/admin/client-chats', async (req, res) => {
+    try {
+      const { extractBearer, verifyToken } = await import('./src/lib/client-auth.ts');
+      const token = extractBearer(req);
+      const payload = verifyToken(token);
+      
+      if (!payload || payload.type !== 'admin') {
+        res.status(401).json({ error: 'Admin authentication required.' });
+        return;
+      }
+
+      await connectDB();
+      const { ClientChat, ClientAccount } = await import('./src/lib/models.ts');
+
+      // Get all chat threads
+      const chatThreads = await ClientChat.find({}).sort({ lastMessageAt: -1 });
+
+      // Get client accounts for additional info
+      const clientIds = chatThreads.map(chat => chat.clientAccountId);
+      const clientAccounts = await ClientAccount.find({ id: { $in: clientIds } });
+      const clientMap = new Map(clientAccounts.map(c => [c.id, c]));
+
+      const chatSummaries = chatThreads.map(chat => {
+        const client = clientMap.get(chat.clientAccountId);
+        const lastMessage = chat.messages.length > 0 
+          ? chat.messages[chat.messages.length - 1] 
+          : null;
+
+        return {
+          clientAccountId: chat.clientAccountId,
+          clientName: client?.name || 'Unknown',
+          clientEmail: client?.email || '',
+          lastMessage: lastMessage?.text || '',
+          lastMessageAt: chat.lastMessageAt,
+          unreadByAdmin: chat.unreadByAdmin,
+          hasActiveSubscription: client?.hasActiveSubscription || false,
+          accountStatus: client?.accountStatus || 'pending_activation',
+        };
+      });
+
+      res.json({ chats: chatSummaries });
+    } catch (error) {
+      console.error('Get admin chats error:', error);
+      res.status(500).json({ error: 'Failed to load chats.' });
+    }
+  });
+
+  // Admin: Get Specific Client Chat Thread
+  app.get('/api/admin/client-chats/:clientAccountId', async (req, res) => {
+    try {
+      const { extractBearer, verifyToken } = await import('./src/lib/client-auth.ts');
+      const token = extractBearer(req);
+      const payload = verifyToken(token);
+      
+      if (!payload || payload.type !== 'admin') {
+        res.status(401).json({ error: 'Admin authentication required.' });
+        return;
+      }
+
+      const clientAccountId = req.params.clientAccountId;
+
+      await connectDB();
+      const { ClientChat, ClientAccount } = await import('./src/lib/models.ts');
+
+      // Get client account
+      const clientAccount = await ClientAccount.findOne({ id: clientAccountId });
+      if (!clientAccount) {
+        res.status(404).json({ error: 'Client account not found.' });
+        return;
+      }
+
+      // Get chat thread
+      let chatThread = await ClientChat.findOne({ clientAccountId });
+      
+      if (!chatThread) {
+        // Create new chat thread if it doesn't exist
+        chatThread = new ClientChat({
+          id: `clientchat-${crypto.randomUUID()}`,
+          clientAccountId,
+          messages: [],
+          unreadByAdmin: 0,
+          unreadByClient: 0,
+          lastMessageAt: new Date().toISOString(),
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        });
+        await chatThread.save();
+      }
+
+      // Mark messages as read by admin
+      if (chatThread.unreadByAdmin > 0) {
+        chatThread.unreadByAdmin = 0;
+        await chatThread.save();
+      }
+
+      res.json({
+        thread: {
+          id: chatThread.id,
+          clientAccountId: chatThread.clientAccountId,
+          clientName: clientAccount.name,
+          clientEmail: clientAccount.email,
+          messages: chatThread.messages,
+          unreadByAdmin: chatThread.unreadByAdmin,
+          lastMessageAt: chatThread.lastMessageAt,
+        }
+      });
+    } catch (error) {
+      console.error('Get admin chat thread error:', error);
+      res.status(500).json({ error: 'Failed to load chat thread.' });
+    }
+  });
+
+  // Admin: Reply to Client Chat
+  app.post('/api/admin/client-chats/:clientAccountId/reply', async (req, res) => {
+    try {
+      const { extractBearer, verifyToken } = await import('./src/lib/client-auth.ts');
+      const token = extractBearer(req);
+      const payload = verifyToken(token);
+      
+      if (!payload || payload.type !== 'admin') {
+        res.status(401).json({ error: 'Admin authentication required.' });
+        return;
+      }
+
+      const clientAccountId = req.params.clientAccountId;
+      const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
+      
+      if (!text || text.length === 0) {
+        res.status(400).json({ error: 'Message text is required.' });
+        return;
+      }
+
+      if (text.length > 2000) {
+        res.status(400).json({ error: 'Message too long (max 2000 characters).' });
+        return;
+      }
+
+      await connectDB();
+      const { ClientChat, ClientAccount, AdminAccount } = await import('./src/lib/models.ts');
+
+      // Get admin account
+      const adminAccount = await AdminAccount.findOne({ id: payload.adminId });
+      if (!adminAccount) {
+        res.status(404).json({ error: 'Admin account not found.' });
+        return;
+      }
+
+      // Get client account
+      const clientAccount = await ClientAccount.findOne({ id: clientAccountId });
+      if (!clientAccount) {
+        res.status(404).json({ error: 'Client account not found.' });
+        return;
+      }
+
+      // Get or create chat thread
+      let chatThread = await ClientChat.findOne({ clientAccountId });
+      
+      if (!chatThread) {
+        chatThread = new ClientChat({
+          id: `clientchat-${crypto.randomUUID()}`,
+          clientAccountId,
+          messages: [],
+          unreadByAdmin: 0,
+          unreadByClient: 0,
+          lastMessageAt: new Date().toISOString(),
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        });
+      }
+
+      // Create admin message
+      const message = {
+        id: `msg-${crypto.randomUUID()}`,
+        senderId: payload.adminId,
+        senderType: 'admin' as const,
+        senderName: adminAccount.name,
+        text,
+        createdAt: new Date().toISOString(),
+      };
+
+      chatThread.messages.push(message);
+      chatThread.unreadByClient += 1;
+      chatThread.unreadByAdmin = 0; // Reset admin unread
+      chatThread.lastMessageAt = message.createdAt;
+      chatThread.updatedAt = message.createdAt;
+
+      await chatThread.save();
+
+      console.log(`💬 Admin reply to ${clientAccount.email}`);
+
+      res.json({
+        message: 'Reply sent successfully.',
+        thread: {
+          id: chatThread.id,
+          clientAccountId: chatThread.clientAccountId,
+          clientName: clientAccount.name,
+          clientEmail: clientAccount.email,
+          messages: chatThread.messages,
+          unreadByAdmin: chatThread.unreadByAdmin,
+          lastMessageAt: chatThread.lastMessageAt,
+        }
+      });
+    } catch (error) {
+      console.error('Send admin reply error:', error);
+      res.status(500).json({ error: 'Failed to send reply.' });
+    }
   });
 
   app.post('/api/auth/login', (req, res) => {
@@ -929,7 +3000,17 @@ ${JSON.stringify(payloadForTranslation)}`;
     const requireAdminRole = Boolean(req.body?.requireAdminRole);
 
     const user = store.users.find((u) => u.email === email);
+    
+    console.log('[LOGIN] Attempt:', { 
+      email, 
+      requireAdminRole,
+      totalUsers: store.users.length,
+      customers: store.users.filter(u => u.role === 'customer').length,
+      userFound: !!user
+    });
+    
     if (!user || !verifyPassword(password, user.passwordHash, user.passwordSalt)) {
+      console.log('[LOGIN] Failed:', email);
       res.status(401).json({ error: 'Invalid email or password.' });
       return;
     }
@@ -937,6 +3018,8 @@ ${JSON.stringify(payloadForTranslation)}`;
       res.status(403).json({ error: 'This account does not have administrator privileges.' });
       return;
     }
+
+    console.log('[LOGIN] Success:', { email, userId: user.id, role: user.role });
 
     const token = signToken({
       uid: user.id,
@@ -946,8 +3029,8 @@ ${JSON.stringify(payloadForTranslation)}`;
     res.json({ user: sanitizeUser(user), token });
   });
 
-  app.get('/api/auth/me', (req, res) => {
-    const user = getAuthenticatedUser(req);
+  app.get('/api/auth/me', async (req, res) => {
+    const user = await getAuthenticatedUser(req);
     if (!user) {
       res.status(401).json({ error: 'Not authenticated.' });
       return;
@@ -955,76 +3038,164 @@ ${JSON.stringify(payloadForTranslation)}`;
     res.json({ user: sanitizeUser(user) });
   });
 
-  app.put('/api/auth/update-account', (req, res) => {
-    const authUser = getAuthenticatedUser(req);
-    if (!authUser) {
+  app.put('/api/auth/update-account', async (req, res) => {
+    const token = extractBearer(req);
+    const payload = verifyToken(token);
+    
+    if (!payload) {
       res.status(401).json({ error: 'Not authenticated.' });
       return;
     }
 
-    const name = typeof req.body?.name === 'string' ? req.body.name.trim() : authUser.name;
-    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : authUser.email;
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
     const currentPassword = typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
     const newPassword = typeof req.body?.newPassword === 'string' && req.body.newPassword.length > 0 
       ? req.body.newPassword 
       : undefined;
 
-    // Verify current password
-    if (!verifyPassword(currentPassword, authUser.passwordHash, authUser.passwordSalt)) {
-      res.status(401).json({ error: 'Current password is incorrect.' });
-      return;
-    }
+    try {
+      // ✅ Handle Admin Account (MongoDB)
+      if (payload.type === 'admin' && payload.adminId) {
+        await connectDB();
+        const { AdminAccount } = await import('./src/lib/models.ts');
+        const { hashPassword: hashPasswordClient, verifyPassword: verifyPasswordClient, signAdminToken } = await import('./src/lib/client-auth.ts');
 
-    // Check if email is already taken by another user
-    if (email !== authUser.email) {
-      const emailTaken = store.users.some((u) => u.id !== authUser.id && u.email === email);
-      if (emailTaken) {
-        res.status(409).json({ error: 'Email address is already in use.' });
+        const admin = await AdminAccount.findOne({ id: payload.adminId });
+        if (!admin) {
+          res.status(404).json({ error: 'Admin account not found.' });
+          return;
+        }
+
+        // Verify current password
+        if (!verifyPasswordClient(currentPassword, admin.passwordHash, admin.passwordSalt)) {
+          res.status(401).json({ error: 'Current password is incorrect.' });
+          return;
+        }
+
+        // Check if email is already taken
+        if (email && email !== admin.email) {
+          const emailTaken = await AdminAccount.findOne({ email, id: { $ne: admin.id } });
+          if (emailTaken) {
+            res.status(409).json({ error: 'Email address is already in use.' });
+            return;
+          }
+          if (!email.includes('@')) {
+            res.status(400).json({ error: 'Please enter a valid email address.' });
+            return;
+          }
+          admin.email = email;
+        }
+
+        // Update name
+        if (name) {
+          admin.name = name;
+        }
+
+        // Update password if provided
+        if (newPassword) {
+          if (newPassword.length < 6) {
+            res.status(400).json({ error: 'New password must be at least 6 characters.' });
+            return;
+          }
+          const { hash, salt } = hashPasswordClient(newPassword);
+          admin.passwordHash = hash;
+          admin.passwordSalt = salt;
+        }
+
+        await admin.save();
+
+        // Issue new token if email or password changed
+        let newToken: string | undefined;
+        if ((email && email !== admin.email) || newPassword) {
+          newToken = signAdminToken(admin.id);
+        }
+
+        res.json({ 
+          user: {
+            id: admin.id,
+            name: admin.name,
+            email: admin.email,
+            role: 'admin',
+            createdAt: admin.createdAt,
+          },
+          ...(newToken && { token: newToken })
+        });
         return;
       }
-      if (!email.includes('@')) {
-        res.status(400).json({ error: 'Please enter a valid email address.' });
+
+      // ✅ Handle Legacy Users (store.json)
+      if (payload.uid) {
+        const authUser = store.users.find((u) => u.id === payload.uid);
+        if (!authUser) {
+          res.status(404).json({ error: 'User not found.' });
+          return;
+        }
+
+        // Verify current password
+        if (!verifyPassword(currentPassword, authUser.passwordHash, authUser.passwordSalt)) {
+          res.status(401).json({ error: 'Current password is incorrect.' });
+          return;
+        }
+
+        // Check if email is already taken by another user
+        if (email && email !== authUser.email) {
+          const emailTaken = store.users.some((u) => u.id !== authUser.id && u.email === email);
+          if (emailTaken) {
+            res.status(409).json({ error: 'Email address is already in use.' });
+            return;
+          }
+          if (!email.includes('@')) {
+            res.status(400).json({ error: 'Please enter a valid email address.' });
+            return;
+          }
+          authUser.email = email;
+        }
+
+        // Update name
+        if (name) {
+          authUser.name = name;
+        }
+
+        // Update password if new one provided
+        if (newPassword) {
+          if (newPassword.length < 6) {
+            res.status(400).json({ error: 'New password must be at least 6 characters.' });
+            return;
+          }
+          const { hash, salt } = hashPassword(newPassword);
+          authUser.passwordHash = hash;
+          authUser.passwordSalt = salt;
+        }
+
+        saveStore();
+
+        // Issue new token if email or password changed
+        let newToken: string | undefined;
+        if ((email && email !== authUser.email) || newPassword) {
+          newToken = signToken({
+            uid: authUser.id,
+            role: authUser.role,
+            exp: Date.now() + 14 * 24 * 60 * 60 * 1000,
+          });
+        }
+
+        res.json({ 
+          user: sanitizeUser(authUser),
+          ...(newToken && { token: newToken })
+        });
         return;
       }
+
+      res.status(401).json({ error: 'Invalid authentication token.' });
+    } catch (error) {
+      console.error('Update account error:', error);
+      res.status(500).json({ error: 'Failed to update account.' });
     }
-
-    // Validate new password if provided
-    if (newPassword && newPassword.length < 6) {
-      res.status(400).json({ error: 'New password must be at least 6 characters.' });
-      return;
-    }
-
-    // Update user data
-    authUser.name = name;
-    authUser.email = email;
-
-    // Update password if new one provided
-    if (newPassword) {
-      const { hash, salt } = hashPassword(newPassword);
-      authUser.passwordHash = hash;
-      authUser.passwordSalt = salt;
-    }
-
-    saveStore();
-
-    // Issue new token if email or password changed
-    let newToken: string | undefined;
-    if (email !== authUser.email || newPassword) {
-      newToken = signToken({
-        uid: authUser.id,
-        role: authUser.role,
-        exp: Date.now() + 14 * 24 * 60 * 60 * 1000,
-      });
-    }
-
-    res.json({ 
-      user: sanitizeUser(authUser),
-      ...(newToken && { token: newToken })
-    });
   });
 
-  // Client orders (creates or authenticates subscriber account atomically only upon valid order submission)
-  app.post('/api/orders', (req, res) => {
+  // Client orders (requires authentication - NO account creation here!)
+  app.post('/api/orders', async (req, res) => {
     const planId = typeof req.body?.planId === 'string' ? req.body.planId : '';
     const binanceTxId = typeof req.body?.binanceTxId === 'string' ? req.body.binanceTxId.trim() : '';
     const paymentProofDataUrl =
@@ -1049,65 +3220,32 @@ ${JSON.stringify(payloadForTranslation)}`;
       return;
     }
 
-    let authUser = getAuthenticatedUser(req);
-    let issuedToken: string | undefined;
-    let createdNewUser = false;
-
+    // ✅ FIX: Require authentication - NO account creation allowed here!
+    const authUser = await getAuthenticatedUser(req);
+    
     if (!authUser) {
-      const accountMode = req.body?.account?.mode === 'login' ? 'login' : 'register';
-      const email =
-        typeof req.body?.account?.email === 'string'
-          ? req.body.account.email.trim().toLowerCase()
-          : '';
-      const password =
-        typeof req.body?.account?.password === 'string' ? req.body.account.password : '';
-
-      if (accountMode === 'login') {
-        const existing = store.users.find((u) => u.email === email);
-        if (!existing || !verifyPassword(password, existing.passwordHash, existing.passwordSalt)) {
-          res.status(401).json({ error: 'Invalid email or password.' });
-          return;
-        }
-        authUser = existing;
-      } else {
-        const name =
-          typeof req.body?.account?.name === 'string' ? req.body.account.name.trim() : '';
-        const phone =
-          typeof req.body?.account?.phone === 'string' ? req.body.account.phone.trim() : '';
-
-        if (name.length < 2 || !email.includes('@') || password.length < 6) {
-          res.status(400).json({
-            error:
-              'Please enter your full name, a valid email, and a password of at least 6 characters.',
-          });
-          return;
-        }
-        if (store.users.some((u) => u.email === email)) {
-          res
-            .status(409)
-            .json({ error: 'This email is already registered. Please sign in instead.' });
-          return;
-        }
-
-        const { hash, salt } = hashPassword(password);
-        authUser = {
-          id: `usr-${crypto.randomUUID().slice(0, 8)}`,
-          name,
-          email,
-          phone,
-          role: 'customer',
-          passwordHash: hash,
-          passwordSalt: salt,
-          createdAt: new Date().toISOString(),
-        };
-        createdNewUser = true;
-      }
-
-      issuedToken = signToken({
-        uid: authUser.id,
-        role: authUser.role,
-        exp: Date.now() + 14 * 24 * 60 * 60 * 1000,
+      res.status(401).json({ 
+        error: 'Please register and log in before placing an order.',
+        action: 'redirect_to_register',
+        hint: 'You need to create an account first using /api/client/register'
       });
+      return;
+    }
+
+    // ✅ FIX: Only customers can place orders, not admins!
+    if (authUser.role === 'admin') {
+      res.status(403).json({ 
+        error: 'Admin accounts cannot place orders. Please use a client account.' 
+      });
+      return;
+    }
+
+    // ✅ Ensure only customers can proceed
+    if (authUser.role !== 'customer') {
+      res.status(403).json({ 
+        error: 'Only customer accounts can place orders.' 
+      });
+      return;
     }
 
     const rawQty = Number(req.body?.quantity);
@@ -1136,10 +3274,6 @@ ${JSON.stringify(payloadForTranslation)}`;
 
     if (appliedPromo) {
       appliedPromo.usageCount += 1;
-    }
-
-    if (createdNewUser) {
-      store.users.push(authUser);
     }
 
     const orderNumber = `SH-${Math.floor(100000 + Math.random() * 900000)}`;
@@ -1175,9 +3309,17 @@ ${JSON.stringify(payloadForTranslation)}`;
     store.orders.unshift(newOrder);
     saveStore();
 
+    console.log('✅ [ORDER] New order created:', { 
+      orderId: newOrder.id,
+      orderNumber: newOrder.orderNumber,
+      userId: authUser.id,
+      userEmail: authUser.email,
+      planTitle: newOrder.planTitle,
+      amount: newOrder.amountUsdt
+    });
+
     res.status(201).json({
       order: enrichClientOrder(newOrder),
-      ...(issuedToken ? { user: sanitizeUser(authUser), token: issuedToken } : {}),
     });
   });
 
@@ -1189,9 +3331,36 @@ ${JSON.stringify(payloadForTranslation)}`;
     res.json({ orders: myOrders });
   });
 
+  // Unlock credentials with password verification
+  app.post('/api/orders/:id/unlock-credentials', requireAuth, (req, res) => {
+    const authUser = (req as express.Request & { authUser: StoredUser }).authUser;
+    const orderId = req.params.id;
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+
+    const orderIdx = store.orders.findIndex((o) => o.id === orderId && o.userId === authUser.id);
+    if (orderIdx === -1) {
+      res.status(404).json({ error: 'Order not found.' });
+      return;
+    }
+
+    // Verify password
+    if (!verifyPassword(password, authUser.passwordHash, authUser.passwordSalt)) {
+      res.status(401).json({ error: 'Incorrect password.' });
+      return;
+    }
+
+    const order = store.orders[orderIdx];
+    order.credentialsUnlocked = true;
+    order.lastCredentialsView = new Date().toISOString();
+    store.orders[orderIdx] = order;
+    saveStore();
+
+    res.json({ order: enrichClientOrder(order), unlocked: true });
+  });
+
   // Live On-Site Chat (Visitor / Client)
-  app.get('/api/chat/my', (req, res) => {
-    const authUser = getAuthenticatedUser(req);
+  app.get('/api/chat/my', async (req, res) => {
+    const authUser = await getAuthenticatedUser(req);
     const threadId = typeof req.query.threadId === 'string' ? req.query.threadId : '';
     let thread: ChatThread | undefined;
 
@@ -1204,8 +3373,8 @@ ${JSON.stringify(payloadForTranslation)}`;
     res.json({ thread: thread || null });
   });
 
-  app.post('/api/chat/my', (req, res) => {
-    const authUser = getAuthenticatedUser(req);
+  app.post('/api/chat/my', async (req, res) => {
+    const authUser = await getAuthenticatedUser(req);
     const rawThreadId = typeof req.body?.threadId === 'string' ? req.body.threadId : '';
     const text = typeof req.body?.text === 'string' ? req.body.text.trim().slice(0, 800) : '';
     const visitorNameInput =
@@ -1313,6 +3482,7 @@ ${JSON.stringify(payloadForTranslation)}`;
     const category = req.body?.category;
     const priceUsdt = Number(req.body?.priceUsdt);
     const durationDays = Number(req.body?.durationDays) || 365;
+    const displayOrder = Number(req.body?.displayOrder) || 1;
     const channelsCount = Number(req.body?.channelsCount) || 10000;
     const vodCount = Number(req.body?.vodCount) || 30000;
     const quality = typeof req.body?.quality === 'string' ? req.body.quality.trim() : '4K HDR';
@@ -1343,6 +3513,7 @@ ${JSON.stringify(payloadForTranslation)}`;
       priceUsdt,
       durationDays,
       renewable: true,
+      displayOrder,
       channelsCount,
       vodCount,
       quality,
@@ -1376,6 +3547,8 @@ ${JSON.stringify(payloadForTranslation)}`;
       priceUsdt: req.body?.priceUsdt !== undefined ? Number(req.body.priceUsdt) : existing.priceUsdt,
       durationDays:
         req.body?.durationDays !== undefined ? Number(req.body.durationDays) : existing.durationDays,
+      displayOrder:
+        req.body?.displayOrder !== undefined ? Number(req.body.displayOrder) : existing.displayOrder,
       channelsCount:
         req.body?.channelsCount !== undefined ? Number(req.body.channelsCount) : existing.channelsCount,
       vodCount: req.body?.vodCount !== undefined ? Number(req.body.vodCount) : existing.vodCount,
@@ -1515,6 +3688,15 @@ ${JSON.stringify(payloadForTranslation)}`;
       typeof req.body?.adminNote === 'string' && req.body.adminNote.trim()
         ? sanitizeText(req.body.adminNote, 500)
         : 'Activated successfully';
+    order.activationGuide =
+      typeof req.body?.activationGuide === 'string' && req.body.activationGuide.trim()
+        ? sanitizeText(req.body.activationGuide, 2000)
+        : '';
+    order.welcomeMessage =
+      typeof req.body?.welcomeMessage === 'string' && req.body.welcomeMessage.trim()
+        ? sanitizeText(req.body.welcomeMessage, 1000)
+        : '';
+    order.credentialsUnlocked = false;
     order.verifiedAt = now.toISOString();
     order.activatedAt = now.toISOString();
     order.expiresAt = expiresDate.toISOString();
@@ -1699,6 +3881,25 @@ ${JSON.stringify(payloadForTranslation)}`;
     res.json({ settings: store.settings });
   });
 
+  // Debug endpoint (للتطوير فقط - يجب حذفه في الإنتاج)
+  app.get('/api/debug/users', (_req, res) => {
+    res.json({
+      totalUsers: store.users.length,
+      admins: store.users.filter(u => u.role === 'admin').map(u => ({
+        id: u.id,
+        email: u.email,
+        name: u.name,
+        createdAt: u.createdAt
+      })),
+      customers: store.users.filter(u => u.role === 'customer').map(u => ({
+        id: u.id,
+        email: u.email,
+        name: u.name,
+        createdAt: u.createdAt
+      }))
+    });
+  });
+
   // Vite integration / static serving
   const isProd = process.env.NODE_ENV === 'production';
   if (!isProd) {
@@ -1715,6 +3916,83 @@ ${JSON.stringify(payloadForTranslation)}`;
     });
   }
 
+  // ==================== AUTO CLEANUP SYSTEM ====================
+  /**
+   * Automatic Chat Cleanup System
+   * - Cleans up old chat messages every 24 hours
+   * - Keeps only messages from the last 24 hours
+   * - Prevents database bloat
+   */
+  async function cleanupOldChats() {
+    try {
+      await connectDB();
+      const { ClientChat } = await import('./src/lib/models.ts');
+      
+      const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      
+      // Find all chat threads
+      const chatThreads = await ClientChat.find({});
+      
+      let totalMessagesRemoved = 0;
+      let threadsUpdated = 0;
+      
+      for (const thread of chatThreads) {
+        const originalMessageCount = thread.messages.length;
+        
+        // Keep only messages from the last 24 hours
+        thread.messages = thread.messages.filter((msg: any) => {
+          const messageDate = new Date(msg.createdAt);
+          return messageDate >= twentyFourHoursAgo;
+        });
+        
+        const messagesRemoved = originalMessageCount - thread.messages.length;
+        
+        if (messagesRemoved > 0) {
+          // Reset unread counters if messages were removed
+          thread.unreadByAdmin = 0;
+          thread.unreadByClient = 0;
+          
+          // Update lastMessageAt if there are still messages
+          if (thread.messages.length > 0) {
+            thread.lastMessageAt = thread.messages[thread.messages.length - 1].createdAt;
+          } else {
+            thread.lastMessageAt = new Date().toISOString();
+          }
+          
+          await thread.save();
+          
+          totalMessagesRemoved += messagesRemoved;
+          threadsUpdated++;
+        }
+      }
+      
+      // Also delete empty chat threads (no messages at all)
+      const deletedThreads = await ClientChat.deleteMany({ messages: { $size: 0 } });
+      
+      console.log('\n🧹 Chat Cleanup Complete:');
+      console.log(`   → ${totalMessagesRemoved} old messages removed`);
+      console.log(`   → ${threadsUpdated} threads updated`);
+      console.log(`   → ${deletedThreads.deletedCount || 0} empty threads deleted`);
+      console.log(`   → Next cleanup in 24 hours\n`);
+      
+    } catch (error) {
+      console.error('❌ Error during chat cleanup:', error);
+    }
+  }
+  
+  // Run cleanup immediately on server start
+  setTimeout(() => {
+    console.log('\n🚀 Running initial chat cleanup...');
+    cleanupOldChats();
+  }, 5000); // Wait 5 seconds after server start
+  
+  // Schedule cleanup every 24 hours (86400000 milliseconds)
+  const TWENTY_FOUR_HOURS = 24 * 60 * 60 * 1000;
+  setInterval(() => {
+    console.log('\n⏰ Scheduled chat cleanup starting...');
+    cleanupOldChats();
+  }, TWENTY_FOUR_HOURS);
+
   const PORT = Number(process.env.PORT) || 3000;
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`\n${'='.repeat(60)}`);
@@ -1725,6 +4003,7 @@ ${JSON.stringify(payloadForTranslation)}`;
     console.log(`   → http://127.0.0.1:${PORT}`);
     console.log(`\n💡 Note: Use localhost or 127.0.0.1 in your browser`);
     console.log(`   (0.0.0.0 is for server binding only)\n`);
+    console.log(`🧹 Auto-cleanup: Chat messages older than 24h will be removed automatically`);
     console.log(`${'='.repeat(60)}\n`);
   });
 }

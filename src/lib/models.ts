@@ -7,7 +7,112 @@ import type {
   PlatformSettings,
 } from '../types';
 
-// User Schema
+// ==================== CLIENT ACCOUNT SYSTEM ====================
+
+// Client Account Schema - For customer registration and authentication
+export interface IClientAccount extends Document {
+  id: string;
+  name: string;
+  email: string;
+  phone?: string;
+  passwordHash: string;
+  passwordSalt: string;
+  accountStatus: 'pending_activation' | 'active' | 'suspended';
+  hasActiveSubscription: boolean;
+  lastSubscriptionCheck: string;
+  createdAt: string;
+  activatedAt?: string;
+  markedForDeletionAt?: string; // When account was marked for auto-deletion
+}
+
+const ClientAccountSchema = new Schema<IClientAccount>({
+  id: { type: String, required: true, unique: true, index: true },
+  name: { type: String, required: true },
+  email: { type: String, required: true, unique: true, index: true },
+  phone: { type: String },
+  passwordHash: { type: String, required: true },
+  passwordSalt: { type: String, required: true },
+  accountStatus: { 
+    type: String, 
+    enum: ['pending_activation', 'active', 'suspended'], 
+    default: 'pending_activation',
+    index: true
+  },
+  hasActiveSubscription: { type: Boolean, default: false, index: true },
+  lastSubscriptionCheck: { type: String, required: true },
+  createdAt: { type: String, required: true, index: true },
+  activatedAt: { type: String },
+  markedForDeletionAt: { type: String, index: true },
+});
+
+// Pending Subscription Schema - For initial subscription requests before activation
+export interface IPendingSubscription extends Document {
+  id: string;
+  clientAccountId: string;
+  orderNumber: string;
+  planId: string;
+  planTitle: string;
+  priceUsdt: number;
+  durationDays: number;
+  paymentProofUrl: string; // Data URL or cloud URL of payment screenshot
+  binanceTxId?: string;
+  customerNote?: string;
+  status: 'pending' | 'approved' | 'rejected';
+  adminNote?: string;
+  createdAt: string;
+  reviewedAt?: string;
+  reviewedBy?: string; // Admin ID who reviewed
+}
+
+const PendingSubscriptionSchema = new Schema<IPendingSubscription>({
+  id: { type: String, required: true, unique: true, index: true },
+  clientAccountId: { type: String, required: true, index: true },
+  orderNumber: { type: String, required: true, unique: true },
+  planId: { type: String, required: true },
+  planTitle: { type: String, required: true },
+  priceUsdt: { type: Number, required: true },
+  durationDays: { type: Number, required: true },
+  paymentProofUrl: { type: String, required: true },
+  binanceTxId: { type: String },
+  customerNote: { type: String },
+  status: { 
+    type: String, 
+    enum: ['pending', 'approved', 'rejected'], 
+    default: 'pending',
+    index: true
+  },
+  adminNote: { type: String },
+  createdAt: { type: String, required: true, index: true },
+  reviewedAt: { type: String },
+  reviewedBy: { type: String },
+});
+
+// Admin Account Schema - Separate from client accounts
+export interface IAdminAccount extends Document {
+  id: string;
+  name: string;
+  email: string;
+  passwordHash: string;
+  passwordSalt: string;
+  permissions: string[]; // e.g., ['manage_orders', 'manage_users', 'view_analytics']
+  createdAt: string;
+  lastLoginAt?: string;
+}
+
+const AdminAccountSchema = new Schema<IAdminAccount>({
+  id: { type: String, required: true, unique: true, index: true },
+  name: { type: String, required: true },
+  email: { type: String, required: true, unique: true, index: true },
+  passwordHash: { type: String, required: true },
+  passwordSalt: { type: String, required: true },
+  permissions: [{ type: String }],
+  createdAt: { type: String, required: true },
+  lastLoginAt: { type: String },
+});
+
+// ==================== LEGACY USER SCHEMA (KEEP FOR COMPATIBILITY) ====================
+
+// User Schema - Legacy, kept for backward compatibility
 export interface IUser extends Document {
   id: string;
   name: string;
@@ -155,6 +260,44 @@ const ChatSchema = new Schema<IChat>({
   updatedAt: { type: String, required: true },
 });
 
+// ==================== CLIENT-ADMIN CHAT SCHEMA ====================
+
+export interface IClientChat extends Document {
+  id: string;
+  clientAccountId: string;
+  messages: Array<{
+    id: string;
+    senderId: string;
+    senderType: 'client' | 'admin';
+    senderName: string;
+    text: string;
+    createdAt: string;
+  }>;
+  unreadByAdmin: number;
+  unreadByClient: number;
+  lastMessageAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+const ClientChatSchema = new Schema<IClientChat>({
+  id: { type: String, required: true, unique: true },
+  clientAccountId: { type: String, required: true, unique: true, index: true },
+  messages: [{
+    id: { type: String, required: true },
+    senderId: { type: String, required: true },
+    senderType: { type: String, enum: ['client', 'admin'], required: true },
+    senderName: { type: String, required: true },
+    text: { type: String, required: true },
+    createdAt: { type: String, required: true },
+  }],
+  unreadByAdmin: { type: Number, default: 0 },
+  unreadByClient: { type: Number, default: 0 },
+  lastMessageAt: { type: String, required: true },
+  createdAt: { type: String, required: true },
+  updatedAt: { type: String, required: true },
+});
+
 // PromoCode Schema
 export interface IPromoCode extends Document {
   id: string;
@@ -237,12 +380,193 @@ const TranslationCacheSchema = new Schema<ITranslationCache>({
   updatedAt: { type: String, required: true },
 });
 
+// Analytics Session Schema - Track individual visitor sessions
+export interface IAnalyticsSession extends Document {
+  sessionId: string; // Unique session identifier
+  userId?: string; // If logged in
+  ipAddress: string;
+  userAgent: string;
+  country?: string;
+  city?: string;
+  device: 'desktop' | 'mobile' | 'tablet';
+  browser: string;
+  os: string;
+  language: string;
+  referrer?: string;
+  utmSource?: string;
+  utmMedium?: string;
+  utmCampaign?: string;
+  startedAt: string;
+  endedAt?: string;
+  duration?: number; // in seconds
+  pageViews: number;
+  hasInteraction: boolean; // Did user interact (click, scroll, etc.)
+  hasConversion: boolean; // Did user complete action (purchase, signup, etc.)
+  bounced: boolean; // Left without interaction
+}
+
+const AnalyticsSessionSchema = new Schema<IAnalyticsSession>({
+  sessionId: { type: String, required: true, unique: true, index: true },
+  userId: { type: String, index: true },
+  ipAddress: { type: String, required: true },
+  userAgent: { type: String, required: true },
+  country: { type: String, index: true },
+  city: { type: String },
+  device: { type: String, enum: ['desktop', 'mobile', 'tablet'], required: true },
+  browser: { type: String, required: true },
+  os: { type: String, required: true },
+  language: { type: String, required: true },
+  referrer: { type: String },
+  utmSource: { type: String, index: true },
+  utmMedium: { type: String },
+  utmCampaign: { type: String },
+  startedAt: { type: String, required: true, index: true },
+  endedAt: { type: String },
+  duration: { type: Number },
+  pageViews: { type: Number, default: 0 },
+  hasInteraction: { type: Boolean, default: false },
+  hasConversion: { type: Boolean, default: false },
+  bounced: { type: Boolean, default: false },
+});
+
+// Analytics Page View Schema - Track page visits
+export interface IAnalyticsPageView extends Document {
+  sessionId: string;
+  pageUrl: string;
+  pageTitle: string;
+  timestamp: string;
+  timeOnPage?: number; // in seconds
+}
+
+const AnalyticsPageViewSchema = new Schema<IAnalyticsPageView>({
+  sessionId: { type: String, required: true, index: true },
+  pageUrl: { type: String, required: true, index: true },
+  pageTitle: { type: String, required: true },
+  timestamp: { type: String, required: true, index: true },
+  timeOnPage: { type: Number },
+});
+
+// Analytics Event Schema - Track user interactions
+export interface IAnalyticsEvent extends Document {
+  sessionId: string;
+  eventType: 'click' | 'scroll' | 'form_submit' | 'plan_view' | 'plan_select' | 'purchase_start' | 'purchase_complete' | 'chat_open' | 'custom';
+  eventCategory: string;
+  eventAction: string;
+  eventLabel?: string;
+  eventValue?: number;
+  pageUrl: string;
+  timestamp: string;
+  metadata?: any;
+}
+
+const AnalyticsEventSchema = new Schema<IAnalyticsEvent>({
+  sessionId: { type: String, required: true, index: true },
+  eventType: { 
+    type: String, 
+    enum: ['click', 'scroll', 'form_submit', 'plan_view', 'plan_select', 'purchase_start', 'purchase_complete', 'chat_open', 'custom'],
+    required: true,
+    index: true
+  },
+  eventCategory: { type: String, required: true, index: true },
+  eventAction: { type: String, required: true },
+  eventLabel: { type: String },
+  eventValue: { type: Number },
+  pageUrl: { type: String, required: true },
+  timestamp: { type: String, required: true, index: true },
+  metadata: { type: Schema.Types.Mixed },
+});
+
+// Analytics Daily Summary Schema - Aggregated daily statistics
+export interface IAnalyticsDailySummary extends Document {
+  date: string; // YYYY-MM-DD format
+  totalVisitors: number;
+  totalSessions: number;
+  totalPageViews: number;
+  uniqueVisitors: number;
+  newVisitors: number;
+  returningVisitors: number;
+  totalInteractions: number;
+  totalConversions: number;
+  bounceRate: number; // percentage
+  avgSessionDuration: number; // seconds
+  avgPageViewsPerSession: number;
+  topPages: Array<{
+    url: string;
+    views: number;
+  }>;
+  topCountries: Array<{
+    country: string;
+    visitors: number;
+  }>;
+  deviceBreakdown: {
+    desktop: number;
+    mobile: number;
+    tablet: number;
+  };
+  browserBreakdown: Array<{
+    browser: string;
+    count: number;
+  }>;
+  topReferrers: Array<{
+    referrer: string;
+    count: number;
+  }>;
+  conversionRate: number; // percentage
+}
+
+const AnalyticsDailySummarySchema = new Schema<IAnalyticsDailySummary>({
+  date: { type: String, required: true, unique: true, index: true },
+  totalVisitors: { type: Number, default: 0 },
+  totalSessions: { type: Number, default: 0 },
+  totalPageViews: { type: Number, default: 0 },
+  uniqueVisitors: { type: Number, default: 0 },
+  newVisitors: { type: Number, default: 0 },
+  returningVisitors: { type: Number, default: 0 },
+  totalInteractions: { type: Number, default: 0 },
+  totalConversions: { type: Number, default: 0 },
+  bounceRate: { type: Number, default: 0 },
+  avgSessionDuration: { type: Number, default: 0 },
+  avgPageViewsPerSession: { type: Number, default: 0 },
+  topPages: [{
+    url: { type: String },
+    views: { type: Number },
+  }],
+  topCountries: [{
+    country: { type: String },
+    visitors: { type: Number },
+  }],
+  deviceBreakdown: {
+    desktop: { type: Number, default: 0 },
+    mobile: { type: Number, default: 0 },
+    tablet: { type: Number, default: 0 },
+  },
+  browserBreakdown: [{
+    browser: { type: String },
+    count: { type: Number },
+  }],
+  topReferrers: [{
+    referrer: { type: String },
+    count: { type: Number },
+  }],
+  conversionRate: { type: Number, default: 0 },
+});
+
 // Export models
 export const User: Model<IUser> = mongoose.models.User || mongoose.model<IUser>('User', UserSchema);
 export const Plan: Model<IPlan> = mongoose.models.Plan || mongoose.model<IPlan>('Plan', PlanSchema);
 export const Order: Model<IOrder> = mongoose.models.Order || mongoose.model<IOrder>('Order', OrderSchema);
 export const Chat: Model<IChat> = mongoose.models.Chat || mongoose.model<IChat>('Chat', ChatSchema);
+export const ClientChat: Model<IClientChat> = mongoose.models.ClientChat || mongoose.model<IClientChat>('ClientChat', ClientChatSchema);
 export const PromoCode: Model<IPromoCode> = mongoose.models.PromoCode || mongoose.model<IPromoCode>('PromoCode', PromoCodeSchema);
 export const Settings: Model<ISettings> = mongoose.models.Settings || mongoose.model<ISettings>('Settings', SettingsSchema);
 export const Visitor: Model<IVisitor> = mongoose.models.Visitor || mongoose.model<IVisitor>('Visitor', VisitorSchema);
 export const TranslationCache: Model<ITranslationCache> = mongoose.models.TranslationCache || mongoose.model<ITranslationCache>('TranslationCache', TranslationCacheSchema);
+export const AnalyticsSession: Model<IAnalyticsSession> = mongoose.models.AnalyticsSession || mongoose.model<IAnalyticsSession>('AnalyticsSession', AnalyticsSessionSchema);
+export const AnalyticsPageView: Model<IAnalyticsPageView> = mongoose.models.AnalyticsPageView || mongoose.model<IAnalyticsPageView>('AnalyticsPageView', AnalyticsPageViewSchema);
+export const AnalyticsEvent: Model<IAnalyticsEvent> = mongoose.models.AnalyticsEvent || mongoose.model<IAnalyticsEvent>('AnalyticsEvent', AnalyticsEventSchema);
+export const AnalyticsDailySummary: Model<IAnalyticsDailySummary> = mongoose.models.AnalyticsDailySummary || mongoose.model<IAnalyticsDailySummary>('AnalyticsDailySummary', AnalyticsDailySummarySchema);
+
+// New Client Account System Models
+export const ClientAccount: Model<IClientAccount> = mongoose.models.ClientAccount || mongoose.model<IClientAccount>('ClientAccount', ClientAccountSchema);
+export const PendingSubscription: Model<IPendingSubscription> = mongoose.models.PendingSubscription || mongoose.model<IPendingSubscription>('PendingSubscription', PendingSubscriptionSchema);
+export const AdminAccount: Model<IAdminAccount> = mongoose.models.AdminAccount || mongoose.model<IAdminAccount>('AdminAccount', AdminAccountSchema);

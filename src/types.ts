@@ -17,6 +17,7 @@ export interface SubscriptionPlan {
   salesCount: number;
   active: boolean;
   createdAt: string;
+  displayOrder?: number; // Ordre d'affichage
 }
 
 export type OrderStatus = 'pending' | 'active' | 'rejected';
@@ -74,6 +75,10 @@ export interface SubscriptionOrder {
   m3uUrl?: string;
   accounts?: AccountCredentials[];
   adminNote?: string;
+  activationGuide?: string; // دليل الاستخدام من الأدمن
+  welcomeMessage?: string; // رسالة ترحيب من الأدمن
+  credentialsUnlocked?: boolean; // هل تم فتح الأكواد من قبل العميل
+  lastCredentialsView?: string; // آخر مرة شاهد فيها العميل الأكواد
   createdAt: string;
   verifiedAt?: string;
   activatedAt?: string;
@@ -145,4 +150,106 @@ export interface AdminOverviewData {
     rejectedCount: number;
     totalRevenueUsdt: number;
   };
+}
+
+// ==================== CLIENT ACCOUNT SYSTEM TYPES ====================
+
+export interface ClientAccount {
+  id: string;
+  name: string;
+  email: string;
+  phone?: string;
+  accountStatus: 'pending_activation' | 'active' | 'suspended';
+  hasActiveSubscription: boolean;
+  lastSubscriptionCheck: string;
+  createdAt: string;
+  activatedAt?: string;
+  markedForDeletionAt?: string;
+  totalOrders?: number;
+  activeOrders?: number;
+}
+
+export interface ClientAccountDetails extends ClientAccount {
+  orders: ClientOrderView[];
+  chatThreadId?: string;
+  unreadMessages?: number;
+}
+
+export interface PendingSubscription {
+  id: string;
+  clientAccountId: string;
+  orderNumber: string;
+  planId: string;
+  planTitle: string;
+  priceUsdt: number;
+  durationDays: number;
+  paymentProofUrl: string;
+  binanceTxId?: string;
+  customerNote?: string;
+  status: 'pending' | 'approved' | 'rejected';
+  adminNote?: string;
+  createdAt: string;
+  reviewedAt?: string;
+  reviewedBy?: string;
+}
+
+export interface AdminAccount {
+  id: string;
+  name: string;
+  email: string;
+  permissions: string[];
+  createdAt: string;
+  lastLoginAt?: string;
+}
+
+export interface ClientAuthResponse {
+  account: ClientAccount;
+  token: string;
+}
+
+export interface AdminAuthResponse {
+  admin: AdminAccount;
+  token: string;
+}
+
+export interface AccountDeletionStatus {
+  totalAccounts: number;
+  markedForDeletion: number;
+  deletedToday: number;
+  nextCleanupAt: string;
+}
+
+// ==================== CLIENT-ADMIN CHAT SYSTEM ====================
+
+export interface ClientChatMessage {
+  id: string;
+  senderId: string;
+  senderType: 'client' | 'admin';
+  senderName: string;
+  text: string;
+  createdAt: string;
+}
+
+export interface ClientChatThread {
+  id: string;
+  clientAccountId: string;
+  clientName: string;
+  clientEmail: string;
+  messages: ClientChatMessage[];
+  unreadByAdmin: number;
+  unreadByClient: number;
+  lastMessageAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ClientChatSummary {
+  clientAccountId: string;
+  clientName: string;
+  clientEmail: string;
+  lastMessage?: string;
+  lastMessageAt?: string;
+  unreadByAdmin: number;
+  hasActiveSubscription: boolean;
+  accountStatus: 'pending_activation' | 'active' | 'suspended';
 }

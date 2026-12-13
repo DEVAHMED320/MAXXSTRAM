@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowUpLeft, ArrowUpRight, Check, Tv } from 'lucide-react';
 import { useI18n } from '../lib/i18nWrapper';
+import { Analytics } from '../lib/analytics-api';
 import type { PlatformSettings, PlanCategory, SubscriptionPlan, UserProfile } from '../types';
 import { BrandMark } from './BrandMark';
 import { LanguageSwitcher } from './LanguageSwitcher';
@@ -38,8 +39,15 @@ export const Storefront: React.FC<StorefrontProps> = ({
   const localizedPlans = useMemo(() => plans.map(translatePlan), [plans, translatePlan]);
 
   const { topList, compactList } = useMemo(() => {
-    const tops = localizedPlans.filter((p) => p.category === 'top');
-    const others = localizedPlans.filter((p) => p.category !== 'top');
+    // Sort plans by displayOrder
+    const sortedPlans = [...localizedPlans].sort((a, b) => {
+      const orderA = a.displayOrder || 999;
+      const orderB = b.displayOrder || 999;
+      return orderA - orderB;
+    });
+    
+    const tops = sortedPlans.filter((p) => p.category === 'top');
+    const others = sortedPlans.filter((p) => p.category !== 'top');
     if (filter === 'top') return { topList: tops, compactList: [] };
     if (filter === 'all') return { topList: tops, compactList: others };
     return { topList: [], compactList: others.filter((p) => p.category === filter) };
@@ -58,6 +66,15 @@ export const Storefront: React.FC<StorefrontProps> = ({
       return cleaned;
     });
   }, [plans]);
+
+  // Track plans view
+  useEffect(() => {
+    if (localizedPlans.length > 0) {
+      localizedPlans.slice(0, 3).forEach(plan => {
+        Analytics.planView(plan.id, plan.title);
+      });
+    }
+  }, [localizedPlans]);
 
   const markImageBroken = (key: string) => {
     setBrokenImages((prev) => ({ ...prev, [key]: true }));
@@ -292,7 +309,7 @@ export const Storefront: React.FC<StorefrontProps> = ({
         </div>
 
         {/* Custom Animations */}
-        <style jsx>{`
+        <style>{`
           @keyframes fade-in-up {
             from {
               opacity: 0;
@@ -386,8 +403,6 @@ export const Storefront: React.FC<StorefrontProps> = ({
                   { id: 'all', label: t('catalog.tabAll') },
                   { id: 'top', label: t('catalog.tabTop') },
                   { id: 'popular', label: t('catalog.tabPopular') },
-                  { id: 'new', label: t('catalog.tabNew') },
-                  { id: 'standard', label: t('catalog.tabStandard') },
                 ] as const
               )
                 .filter(
@@ -421,12 +436,13 @@ export const Storefront: React.FC<StorefrontProps> = ({
                     : 'sm:grid-cols-2'
                 }`}
               >
-                {topList.map((plan) => (
+                {topList.map((plan, index) => (
                   <article
                     key={plan.id}
-                    className="min-w-0 w-full flex flex-col rounded-2xl border border-zinc-200/90 bg-white p-2.5 transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-sm"
+                    className="relative min-w-0 w-full flex flex-col rounded-2xl border border-zinc-200/90 bg-white p-2.5 transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-sm"
                   >
-                    <div className="aspect-[16/9] w-full overflow-hidden rounded-xl bg-zinc-950">
+                    
+                    <div className="aspect-[16/9] w-full overflow-hidden rounded-xl bg-gradient-to-br from-zinc-900 via-zinc-950 to-black">
                       {!brokenImages[plan.id] ? (
                         <img
                           src={plan.imageUrl}
@@ -493,27 +509,20 @@ export const Storefront: React.FC<StorefrontProps> = ({
             {/* Other Plans: Smaller Compact Cards (4 per row on desktop) */}
             {compactList.length > 0 && (
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5">
-                {compactList.map((plan) => (
+                {compactList.map((plan, index) => (
                   <article
                     key={plan.id}
-                    className="min-w-0 w-full flex flex-col rounded-2xl border border-zinc-200/90 bg-white p-2 transition-all duration-200 hover:-translate-y-0.5 hover:border-zinc-300 hover:shadow-sm"
+                    className="relative min-w-0 w-full flex flex-col rounded-2xl border border-zinc-200/90 bg-white p-2 transition-all duration-200 hover:-translate-y-0.5 hover:border-zinc-300 hover:shadow-sm"
                   >
-                    <div
-                      className={`aspect-[16/10] w-full overflow-hidden rounded-xl ${
-                        plan.imageUrl.includes('/assets/aistudio/') ? 'bg-zinc-950' : 'bg-zinc-100'
-                      }`}
-                    >
+                    
+                    <div className="aspect-[16/10] w-full overflow-hidden rounded-xl bg-gradient-to-br from-zinc-900 via-zinc-950 to-black">
                       {!brokenImages[plan.id] ? (
                         <img
                           src={plan.imageUrl}
                           alt={plan.title}
                           referrerPolicy="no-referrer"
                           onError={() => markImageBroken(plan.id)}
-                          className={`h-full w-full ${
-                            plan.imageUrl.includes('/assets/aistudio/')
-                              ? 'object-contain'
-                              : 'object-cover'
-                          }`}
+                          className="h-full w-full object-contain"
                         />
                       ) : (
                         <div className="flex h-full w-full items-center justify-center bg-zinc-100">

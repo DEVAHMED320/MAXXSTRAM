@@ -239,6 +239,10 @@
     "promoStatusActive": "Активен",
     "promoStatusDisabled": "Отключен",
     "promoEmpty": "Нет промокодов.",
+    "promoPublishBtn": "Опубликовать",
+    "promoPublishTitle": "Опубликовать на баннере",
+    "promoPublishedSuccess": "Опубликовано на баннере!",
+    "confirmDeletePromo": "Удалить этот промокод? Это действие нельзя отменить.",
     "accountSlotLabel": "Аккаунт #{{index}} из {{total}}",
     "autoFillAllAccounts": "Автозаполнить Все {{qty}} Аккаунты"
   }

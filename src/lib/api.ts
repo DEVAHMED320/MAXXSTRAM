@@ -125,6 +125,244 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
+  // ==================== NEW CLIENT AUTHENTICATION ====================
+  
+  clientRegister: (payload: { name: string; email: string; phone?: string; password: string }) =>
+    request<{ account: UserProfile; token: string; message?: string }>('/api/client/register', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  clientLogin: (payload: { email: string; password: string }) =>
+    request<{ account: UserProfile; token: string }>('/api/client/login', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  clientGetMe: () => request<{ account: UserProfile }>('/api/client/me'),
+
+  clientRequestSubscription: (payload: {
+    planId: string;
+    paymentProofUrl: string;
+    binanceTxId?: string;
+    customerNote?: string;
+  }) =>
+    request<{
+      subscription: {
+        id: string;
+        orderNumber: string;
+        planTitle: string;
+        priceUsdt: number;
+        status: string;
+        createdAt: string;
+      };
+      message: string;
+    }>('/api/client/subscription/request', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  clientGetSubscriptions: () =>
+    request<{
+      pending: Array<{
+        id: string;
+        orderNumber: string;
+        planTitle: string;
+        priceUsdt: number;
+        durationDays: number;
+        status: string;
+        adminNote?: string;
+        createdAt: string;
+        reviewedAt?: string;
+      }>;
+      active: Array<{
+        id: string;
+        orderNumber: string;
+        planTitle: string;
+        status: string;
+        activatedAt?: string;
+        expiresAt?: string;
+        credentials?: any;
+      }>;
+    }>('/api/client/subscriptions'),
+
+  // Client Chat
+  clientGetChat: () =>
+    request<{
+      thread: {
+        id: string;
+        messages: Array<{
+          id: string;
+          senderId: string;
+          senderType: 'client' | 'admin';
+          senderName: string;
+          text: string;
+          createdAt: string;
+        }>;
+        unreadByClient: number;
+        lastMessageAt: string;
+      };
+    }>('/api/client/chat'),
+
+  clientSendChatMessage: (text: string) =>
+    request<{
+      message: string;
+      thread: any;
+    }>('/api/client/chat/message', {
+      method: 'POST',
+      body: JSON.stringify({ text }),
+    }),
+
+  // ==================== NEW ADMIN AUTHENTICATION ====================
+
+  adminSetup: (payload: { name: string; email: string; password: string }) =>
+    request<{ admin: UserProfile; token: string; message?: string }>('/api/admin/setup', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  adminLogin: (payload: { email: string; password: string }) =>
+    request<{ admin: UserProfile; token: string }>('/api/admin/login', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  adminGetMe: () => request<{ admin: UserProfile }>('/api/admin/me'),
+
+  adminGetPendingSubscriptions: () =>
+    request<{
+      requests: Array<{
+        id: string;
+        orderNumber: string;
+        clientName: string;
+        clientEmail: string;
+        planTitle: string;
+        priceUsdt: number;
+        durationDays: number;
+        paymentProofUrl: string;
+        binanceTxId?: string;
+        customerNote?: string;
+        createdAt: string;
+      }>;
+    }>('/api/admin/subscriptions/pending'),
+
+  adminApproveSubscription: (
+    subscriptionId: string,
+    payload: {
+      adminNote?: string;
+      credentials?: {
+        username?: string;
+        password?: string;
+        serverUrl?: string;
+        macAddress?: string;
+      };
+    },
+  ) =>
+    request<{
+      message: string;
+      order: {
+        id: string;
+        status: string;
+        activatedAt: string;
+        expiresAt: string;
+      };
+    }>(`/api/admin/subscriptions/${encodeURIComponent(subscriptionId)}/approve`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  adminRejectSubscription: (subscriptionId: string, payload: { adminNote: string }) =>
+    request<{ message: string }>(
+      `/api/admin/subscriptions/${encodeURIComponent(subscriptionId)}/reject`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+    ),
+
+  adminGetClients: () =>
+    request<{
+      clients: Array<{
+        id: string;
+        name: string;
+        email: string;
+        phone?: string;
+        accountStatus: string;
+        hasActiveSubscription: boolean;
+        createdAt: string;
+        activatedAt?: string;
+        markedForDeletionAt?: string;
+      }>;
+    }>('/api/admin/clients'),
+
+  adminGetCleanupStatus: () =>
+    request<{
+      totalAccounts: number;
+      activeAccounts: number;
+      markedForDeletion: number;
+      pendingActivation: number;
+      nextCleanupAt: string;
+    }>('/api/admin/cleanup/status'),
+
+  adminRunCleanup: () =>
+    request<{
+      message: string;
+      result: {
+        checked: number;
+        markedForDeletion: number;
+        deleted: number;
+        errors: string[];
+      };
+    }>('/api/admin/cleanup/run', {
+      method: 'POST',
+    }),
+
+  // Admin Client Chats
+  adminGetClientChats: () =>
+    request<{
+      chats: Array<{
+        clientAccountId: string;
+        clientName: string;
+        clientEmail: string;
+        lastMessage?: string;
+        lastMessageAt?: string;
+        unreadByAdmin: number;
+        hasActiveSubscription: boolean;
+        accountStatus: 'pending_activation' | 'active' | 'suspended';
+      }>;
+    }>('/api/admin/client-chats'),
+
+  adminGetClientChatThread: (clientAccountId: string) =>
+    request<{
+      thread: {
+        id: string;
+        clientAccountId: string;
+        clientName: string;
+        clientEmail: string;
+        messages: Array<{
+          id: string;
+          senderId: string;
+          senderType: 'client' | 'admin';
+          senderName: string;
+          text: string;
+          createdAt: string;
+        }>;
+        unreadByAdmin: number;
+        lastMessageAt: string;
+      };
+    }>(`/api/admin/client-chats/${clientAccountId}`),
+
+  adminReplyToClient: (clientAccountId: string, text: string) =>
+    request<{
+      message: string;
+      thread: any;
+    }>(`/api/admin/client-chats/${clientAccountId}/reply`, {
+      method: 'POST',
+      body: JSON.stringify({ text }),
+    }),
+
+  // ==================== LEGACY (keeping for backward compatibility) ====================
+
   register: (payload: { name: string; email: string; phone?: string; password: string }) =>
     request<{ user: UserProfile; token: string }>('/api/auth/register', {
       method: 'POST',
@@ -168,6 +406,15 @@ export const api = {
     }),
 
   getMyOrders: () => request<{ orders: ClientOrderView[] }>('/api/orders/my'),
+
+  unlockOrderCredentials: (orderId: string, password: string) =>
+    request<{ order: ClientOrderView; unlocked: boolean }>(
+      `/api/orders/${encodeURIComponent(orderId)}/unlock-credentials`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ password }),
+      },
+    ),
 
   getMyChat: (threadId?: string) => {
     const q = threadId ? `?threadId=${encodeURIComponent(threadId)}` : '';
@@ -228,6 +475,8 @@ export const api = {
       m3uUrl?: string;
       accounts?: Partial<AccountCredentials>[];
       adminNote?: string;
+      activationGuide?: string;
+      welcomeMessage?: string;
     },
   ) =>
     request<{ order: ClientOrderView }>(`/api/admin/orders/${encodeURIComponent(id)}/verify`, {

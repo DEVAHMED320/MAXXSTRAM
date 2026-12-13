@@ -250,6 +250,10 @@
     "promoStatusActive": "Active",
     "promoStatusDisabled": "Disabled",
     "promoEmpty": "No promo codes.",
+    "promoPublishBtn": "Publish",
+    "promoPublishTitle": "Publish to banner",
+    "promoPublishedSuccess": "Published to banner!",
+    "confirmDeletePromo": "Delete this promo code? This action cannot be undone.",
     "accountSlotLabel": "Account #{{index}} of {{total}}",
     "autoFillAllAccounts": "Auto-Fill All {{qty}} Accounts"
   }

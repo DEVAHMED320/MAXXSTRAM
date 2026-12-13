@@ -115,7 +115,7 @@ export const LoadingScreen: React.FC<LoadingScreenProps> = ({ onLoadComplete }) 
         </div>
       </div>
 
-      <style jsx>{`
+      <style>{`
         @keyframes float {
           0%, 100% {
             transform: translateY(0px);

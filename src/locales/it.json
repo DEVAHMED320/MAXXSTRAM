@@ -239,6 +239,10 @@
     "promoStatusActive": "Attivo",
     "promoStatusDisabled": "Disattivato",
     "promoEmpty": "Nessun codice promo.",
+    "promoPublishBtn": "Pubblica",
+    "promoPublishTitle": "Pubblica sul banner",
+    "promoPublishedSuccess": "Pubblicato sul banner!",
+    "confirmDeletePromo": "Eliminare questo codice promo? Questa azione non può essere annullata.",
     "accountSlotLabel": "Account #{{index}} di {{total}}",
     "autoFillAllAccounts": "Riempi Automaticamente Tutti i {{qty}} Account"
   }

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Send, User } from 'lucide-react';
 import { useI18n } from '../lib/i18nWrapper';
+import { Analytics } from '../lib/analytics-api';
 import type { PlatformSettings, UserProfile } from '../types';
 
 interface FloatingSupportBarProps {
@@ -23,6 +24,7 @@ export const FloatingSupportBar: React.FC<FloatingSupportBarProps> = ({
         href={settings.telegramUrl}
         target="_blank"
         rel="noopener noreferrer"
+        onClick={() => Analytics.chatOpen()}
         className="inline-flex h-10 sm:h-11 max-w-full items-center gap-2 rounded-xl bg-sky-600 px-4 sm:px-5 text-xs font-semibold text-white shadow-md hover:bg-sky-700 transition-colors whitespace-nowrap shrink-0"
       >
         <Send className="h-4 w-4 shrink-0" />

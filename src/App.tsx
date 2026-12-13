@@ -8,6 +8,7 @@ import { PromoFloatingCard } from './components/PromoFloatingCard';
 import { Storefront } from './components/Storefront';
 import { LoadingScreen } from './components/LoadingScreen';
 import { api, getAuthToken, setAuthToken } from './lib/api';
+import { Analytics } from './lib/analytics-api';
 import { I18nProvider } from './lib/i18nWrapper';
 import type {
   ClientOrderView,
@@ -65,6 +66,9 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    // Initialize Analytics tracking
+    Analytics.init();
+    
     loadBootstrap();
     api.trackVisit().catch(() => {});
 
@@ -83,11 +87,18 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [loadBootstrap]);
 
+  // Track page view changes
+  useEffect(() => {
+    Analytics.pageView();
+  }, [view]);
+
   const handleOpenAdmin = () => {
     if (user && user.role === 'admin') {
       setView('admin');
+      Analytics.click('open_admin_dashboard');
     } else {
       setAuthModalMode('admin');
+      Analytics.click('open_admin_login');
     }
   };
 
@@ -97,8 +108,10 @@ export default function App() {
     setAuthModalMode(null);
     if (mode === 'admin' && authedUser.role === 'admin') {
       setView('admin');
+      Analytics.custom('auth', 'login', 'admin_login_success');
     } else if (mode === 'customer') {
       setView(authedUser.role === 'admin' ? 'admin' : 'client');
+      Analytics.custom('auth', 'login', 'customer_login_success');
     }
   };
 
@@ -106,10 +119,13 @@ export default function App() {
     setAuthToken(null);
     setUser(null);
     setView('storefront');
+    Analytics.custom('auth', 'logout', 'user_logout');
   };
 
   const handleSelectPlan = (plan: SubscriptionPlan) => {
     setCheckoutTarget({ plan, isRenewal: false });
+    Analytics.planSelect(plan.id, plan.title, plan.priceUsdt);
+    Analytics.purchaseStart(plan.id, plan.title, plan.priceUsdt);
   };
 
   const handleRenewOrder = (order: ClientOrderView, plan: SubscriptionPlan) => {

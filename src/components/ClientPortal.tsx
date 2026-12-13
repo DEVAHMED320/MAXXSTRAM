@@ -9,6 +9,7 @@ import {
   Copy,
   CreditCard,
   KeyRound,
+  Lock,
   LogOut,
   MessageSquare,
   PlusCircle,
@@ -18,12 +19,12 @@ import {
   Sparkles,
   Timer,
   Tv,
+  X,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useI18n } from '../lib/i18nWrapper';
 import type {
   AccountCredentials,
-  ChatThread,
   ClientOrderView,
   PlatformSettings,
   SubscriptionPlan,
@@ -166,8 +167,32 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
   const [nowMs, setNowMs] = useState(() => Date.now());
   const hasInitializedTab = useRef(false);
 
-  // Module 4: Client-Admin Support Chat
-  const [supportThread, setSupportThread] = useState<ChatThread | null>(null);
+  // Activation Notifications System
+  const [newActivations, setNewActivations] = useState<ClientOrderView[]>([]);
+  const [showNotification, setShowNotification] = useState(false);
+  const [currentNotification, setCurrentNotification] = useState<ClientOrderView | null>(null);
+  const previousOrdersRef = useRef<ClientOrderView[]>([]);
+
+  // Secure Credentials System
+  const [unlockingOrderId, setUnlockingOrderId] = useState<string | null>(null);
+  const [unlockPassword, setUnlockPassword] = useState('');
+  const [unlockError, setUnlockError] = useState('');
+  const [unlockedOrders, setUnlockedOrders] = useState<Set<string>>(new Set());
+
+  // Module 4: Client-Admin Support Chat (New System)
+  const [supportThread, setSupportThread] = useState<{
+    id: string;
+    messages: Array<{
+      id: string;
+      senderId: string;
+      senderType: 'client' | 'admin';
+      senderName: string;
+      text: string;
+      createdAt: string;
+    }>;
+    unreadByClient: number;
+    lastMessageAt: string;
+  } | null>(null);
   const [supportLoading, setSupportLoading] = useState(false);
   const [supportText, setSupportText] = useState('');
   const [supportSending, setSupportSending] = useState(false);
@@ -212,6 +237,49 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
     loadOrders();
   }, [refreshSignal, user.id]);
 
+  // Detect newly activated orders and show notification
+  useEffect(() => {
+    if (previousOrdersRef.current.length === 0) {
+      previousOrdersRef.current = orders;
+      return;
+    }
+
+    const previousActiveIds = new Set(
+      previousOrdersRef.current.filter((o) => o.status === 'active').map((o) => o.id),
+    );
+    const newlyActivated = orders.filter(
+      (o) => o.status === 'active' && !previousActiveIds.has(o.id),
+    );
+
+    if (newlyActivated.length > 0) {
+      setNewActivations(newlyActivated);
+      setCurrentNotification(newlyActivated[0]);
+      setShowNotification(true);
+    }
+
+    previousOrdersRef.current = orders;
+  }, [orders]);
+
+  // Auto-hide notification after 10 seconds
+  useEffect(() => {
+    if (!showNotification) return;
+    const timer = setTimeout(() => {
+      setShowNotification(false);
+    }, 10000);
+    return () => clearTimeout(timer);
+  }, [showNotification]);
+
+  // Auto-lock credentials after viewing (60 seconds of inactivity)
+  useEffect(() => {
+    if (unlockedOrders.size === 0) return;
+    const timer = setTimeout(() => {
+      unlockedOrders.forEach((orderId) => {
+        handleAutoLockCredentials(orderId);
+      });
+    }, 60000); // 60 seconds
+    return () => clearTimeout(timer);
+  }, [unlockedOrders]);
+
   // Live 1-second tick for the chronometer when viewing active subscriptions
   useEffect(() => {
     if (activeTab !== 'active') return;
@@ -232,11 +300,11 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
     return () => window.clearInterval(timer);
   }, [hasPendingOrders, user.id]);
 
-  // Load & poll client-admin support chat
+  // Load & poll client-admin support chat (New System)
   const loadSupportChat = async (silent = false) => {
     if (!silent) setSupportLoading(true);
     try {
-      const res = await api.getMyChat();
+      const res = await api.clientGetChat();
       setSupportThread(res.thread);
     } catch {
       // Ignore transient polling errors
@@ -267,11 +335,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
     setSupportSending(true);
     setSupportError('');
     try {
-      const res = await api.sendMyChatMessage({
-        threadId: supportThread?.id,
-        text: trimmed,
-        visitorName: user.name,
-      });
+      const res = await api.clientSendChatMessage(trimmed);
       setSupportThread(res.thread);
       setSupportText('');
     } catch (err) {
@@ -290,6 +354,41 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
     } catch {
       // Ignored
     }
+  };
+
+  const handleUnlockCredentials = async (orderId: string) => {
+    if (!unlockPassword.trim()) {
+      setUnlockError(lang === 'ar' ? 'الرجاء إدخال كلمة المرور' : 'Please enter your password');
+      return;
+    }
+
+    setUnlockError('');
+    try {
+      const res = await api.unlockOrderCredentials(orderId, unlockPassword);
+      if (res.unlocked) {
+        setUnlockedOrders((prev) => new Set(prev).add(orderId));
+        setUnlockingOrderId(null);
+        setUnlockPassword('');
+        // Update the order in the list
+        setOrders((prev) => prev.map((o) => (o.id === res.order.id ? res.order : o)));
+      }
+    } catch (err) {
+      setUnlockError(
+        err instanceof Error
+          ? err.message
+          : lang === 'ar'
+            ? 'كلمة المرور غير صحيحة'
+            : 'Incorrect password',
+      );
+    }
+  };
+
+  const handleAutoLockCredentials = (orderId: string) => {
+    setUnlockedOrders((prev) => {
+      const next = new Set(prev);
+      next.delete(orderId);
+      return next;
+    });
   };
 
   const activeOrders = useMemo(() => orders.filter((o) => o.status === 'active'), [orders]);
@@ -741,13 +840,191 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                       {/* Live Annual Chronometer (shared guide across all accounts in order) */}
                       <LiveChronometer order={order} nowMs={nowMs} lang={lang} />
 
-                      {/* Activation & Streaming Credentials (per purchased account) */}
-                      <div className="space-y-3">
-                        <p className="text-xs font-semibold text-zinc-700">
-                          {t('portal.credentialsHeading')}
-                        </p>
-
+                      {/* Admin Guide & Welcome Message */}
+                      {(order.activationGuide || order.welcomeMessage) && (
                         <div className="space-y-3">
+                          {order.welcomeMessage && (
+                            <div className="rounded-xl bg-gradient-to-br from-blue-50 to-indigo-50 border border-blue-200 p-4">
+                              <div className="flex items-start gap-3">
+                                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-600 shrink-0">
+                                  <Sparkles className="h-4 w-4 text-white" />
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                  <h4 className="text-sm font-bold text-blue-900 mb-2">
+                                    {lang === 'ar' ? '💬 رسالة ترحيب' : '💬 Welcome Message'}
+                                  </h4>
+                                  <p className="text-sm text-blue-800 leading-relaxed whitespace-pre-wrap">
+                                    {order.welcomeMessage}
+                                  </p>
+                                </div>
+                              </div>
+                            </div>
+                          )}
+
+                          {order.activationGuide && (
+                            <div className="rounded-xl bg-gradient-to-br from-amber-50 to-orange-50 border border-amber-200 p-4">
+                              <div className="flex items-start gap-3">
+                                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-amber-600 shrink-0">
+                                  <svg
+                                    className="h-4 w-4 text-white"
+                                    fill="currentColor"
+                                    viewBox="0 0 20 20"
+                                  >
+                                    <path d="M9 4.804A7.968 7.968 0 005.5 4c-1.255 0-2.443.29-3.5.804v10A7.969 7.969 0 015.5 14c1.669 0 3.218.51 4.5 1.385A7.962 7.962 0 0114.5 14c1.255 0 2.443.29 3.5.804v-10A7.968 7.968 0 0014.5 4c-1.255 0-2.443.29-3.5.804V12a1 1 0 11-2 0V4.804z" />
+                                  </svg>
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                  <h4 className="text-sm font-bold text-amber-900 mb-2">
+                                    {lang === 'ar' ? '📖 دليل الاستخدام' : '📖 Usage Guide'}
+                                  </h4>
+                                  <p className="text-sm text-amber-800 leading-relaxed whitespace-pre-wrap">
+                                    {order.activationGuide}
+                                  </p>
+                                </div>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Important Security Warning */}
+                      <div className="rounded-xl bg-gradient-to-br from-rose-50 to-red-50 border-2 border-rose-300 p-4">
+                        <div className="flex items-start gap-3">
+                          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-rose-600 shrink-0 animate-pulse">
+                            <ShieldAlert className="h-5 w-5 text-white" />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <h4 className="text-sm font-bold text-rose-900 mb-2 flex items-center gap-2">
+                              {lang === 'ar' ? (
+                                <>⚠️ تحذير مهم - للاستخدام الشخصي فقط</>
+                              ) : (
+                                <>⚠️ Important Warning - Personal Use Only</>
+                              )}
+                            </h4>
+                            <div className="space-y-2 text-xs text-rose-800 leading-relaxed">
+                              {lang === 'ar' ? (
+                                <>
+                                  <p className="font-semibold">
+                                    🔒 هذا الاشتراك مخصص للاستخدام الشخصي فقط ولا يجوز مشاركته
+                                  </p>
+                                  <ul className="list-disc list-inside space-y-1 mr-2">
+                                    <li>كل كود صالح لشخص واحد فقط</li>
+                                    <li>مشاركة الأكواد مع الآخرين سيؤدي إلى انقطاع الخدمة فوراً</li>
+                                    <li>الاستخدام المتزامن من أجهزة متعددة قد يتسبب في حظر الحساب</li>
+                                    <li>أنت تتحمل المسؤولية الكاملة عن أي إساءة استخدام</li>
+                                  </ul>
+                                  <p className="font-bold text-rose-900 pt-2 border-t border-rose-200">
+                                    ⚡ تحذير: مشاركة الكود = إلغاء الاشتراك بدون استرجاع
+                                  </p>
+                                </>
+                              ) : (
+                                <>
+                                  <p className="font-semibold">
+                                    🔒 This subscription is for personal use only and must not be shared
+                                  </p>
+                                  <ul className="list-disc list-inside space-y-1 ml-2">
+                                    <li>Each code is valid for one person only</li>
+                                    <li>Sharing credentials will result in immediate service termination</li>
+                                    <li>Simultaneous use from multiple devices may lead to account suspension</li>
+                                    <li>You are fully responsible for any misuse</li>
+                                  </ul>
+                                  <p className="font-bold text-rose-900 pt-2 border-t border-rose-200">
+                                    ⚡ Warning: Code sharing = Subscription cancellation without refund
+                                  </p>
+                                </>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Secure Activation & Streaming Credentials */}
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between">
+                          <p className="text-xs font-semibold text-zinc-700 flex items-center gap-2">
+                            <Lock className="h-3.5 w-3.5 text-zinc-500" />
+                            <span>{t('portal.credentialsHeading')}</span>
+                          </p>
+                          {unlockedOrders.has(order.id) && (
+                            <span className="inline-flex items-center gap-1.5 rounded-md bg-emerald-50 border border-emerald-200 px-2 py-1 text-[10px] font-semibold text-emerald-700">
+                              <Check className="h-3 w-3" />
+                              <span>{lang === 'ar' ? 'مفتوح' : 'Unlocked'}</span>
+                            </span>
+                          )}
+                        </div>
+
+                        {!unlockedOrders.has(order.id) ? (
+                          <div className="rounded-xl border-2 border-dashed border-zinc-300 bg-zinc-50 p-6 text-center space-y-4">
+                            <div className="inline-flex items-center justify-center w-14 h-14 rounded-full bg-gradient-to-br from-blue-100 to-blue-200 mb-2">
+                              <Lock className="h-7 w-7 text-blue-700" />
+                            </div>
+                            <div className="space-y-2">
+                              <h4 className="font-display text-sm font-bold text-zinc-900">
+                                {lang === 'ar'
+                                  ? '🔐 الأكواد محمية بكلمة المرور'
+                                  : '🔐 Credentials Protected'}
+                              </h4>
+                              <p className="text-xs text-zinc-600 max-w-xs mx-auto">
+                                {lang === 'ar'
+                                  ? 'لحماية حسابك، الرجاء إدخال كلمة المرور الخاصة بك لعرض الأكواد'
+                                  : 'For your security, enter your password to view credentials'}
+                              </p>
+                            </div>
+
+                            {unlockingOrderId === order.id ? (
+                              <div className="space-y-3 max-w-sm mx-auto">
+                                <input
+                                  type="password"
+                                  value={unlockPassword}
+                                  onChange={(e) => setUnlockPassword(e.target.value)}
+                                  onKeyPress={(e) =>
+                                    e.key === 'Enter' && handleUnlockCredentials(order.id)
+                                  }
+                                  placeholder={
+                                    lang === 'ar' ? 'أدخل كلمة المرور...' : 'Enter password...'
+                                  }
+                                  className="w-full rounded-lg border border-zinc-300 px-4 py-2.5 text-sm text-zinc-900 focus:border-blue-700 focus:outline-none"
+                                  autoFocus
+                                />
+                                {unlockError && (
+                                  <p className="text-xs text-rose-600">{unlockError}</p>
+                                )}
+                                <div className="flex gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleUnlockCredentials(order.id)}
+                                    className="flex-1 h-10 rounded-lg bg-blue-700 text-white text-xs font-semibold hover:bg-blue-800 transition-colors"
+                                  >
+                                    {lang === 'ar' ? '🔓 فتح الأكواد' : '🔓 Unlock'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setUnlockingOrderId(null);
+                                      setUnlockPassword('');
+                                      setUnlockError('');
+                                    }}
+                                    className="h-10 px-4 rounded-lg border border-zinc-300 bg-white text-zinc-700 text-xs font-semibold hover:bg-zinc-50 transition-colors"
+                                  >
+                                    {lang === 'ar' ? 'إلغاء' : 'Cancel'}
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setUnlockingOrderId(order.id)}
+                                className="inline-flex h-10 items-center gap-2 rounded-xl bg-blue-700 px-5 text-xs font-semibold text-white hover:bg-blue-800 transition-colors"
+                              >
+                                <KeyRound className="h-4 w-4" />
+                                <span>
+                                  {lang === 'ar' ? 'عرض الأكواد' : 'View Credentials'}
+                                </span>
+                              </button>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="space-y-3">
                           {accountList.map((slot) => {
                             const fields = [
                               {
@@ -838,7 +1115,42 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                               </div>
                             );
                           })}
-                        </div>
+
+                            {/* Lock Button */}
+                            <div className="pt-2 border-t border-zinc-200 space-y-3">
+                              {/* Final Reminder */}
+                              <div className="rounded-lg bg-amber-50 border border-amber-300 px-3 py-2">
+                                <p className="text-[10px] text-amber-900 text-center leading-relaxed">
+                                  {lang === 'ar' ? (
+                                    <>
+                                      <span className="font-bold">⚠️ تذكير:</span> هذه الأكواد سرية ومخصصة لك فقط. مشاركتها قد تؤدي لإلغاء الاشتراك نهائياً بدون استرجاع.
+                                    </>
+                                  ) : (
+                                    <>
+                                      <span className="font-bold">⚠️ Reminder:</span> These credentials are confidential and for your use only. Sharing may result in permanent subscription termination without refund.
+                                    </>
+                                  )}
+                                </p>
+                              </div>
+
+                              <button
+                                type="button"
+                                onClick={() => handleAutoLockCredentials(order.id)}
+                                className="w-full h-10 rounded-lg border-2 border-zinc-300 bg-zinc-50 text-zinc-700 text-xs font-semibold hover:bg-zinc-100 transition-colors inline-flex items-center justify-center gap-2"
+                              >
+                                <Lock className="h-4 w-4" />
+                                <span>
+                                  {lang === 'ar' ? '🔒 إقفال الأكواد' : '🔒 Lock Credentials'}
+                                </span>
+                              </button>
+                              <p className="mt-2 text-center text-[10px] text-zinc-500">
+                                {lang === 'ar'
+                                  ? 'ستُقفل الأكواد تلقائياً بعد 60 ثانية من عدم النشاط'
+                                  : 'Credentials will auto-lock after 60 seconds of inactivity'}
+                              </p>
+                            </div>
+                          </div>
+                        )}
                       </div>
                     </article>
                   );
@@ -993,7 +1305,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                 </div>
               ) : (
                 supportThread.messages.map((msg) => {
-                  const isClient = msg.senderRole === 'visitor';
+                  const isClient = msg.senderType === 'client';
                   return (
                     <div
                       key={msg.id}
@@ -1050,6 +1362,78 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
           </section>
         )}
       </main>
+
+      {/* Activation Notification */}
+      {showNotification && currentNotification && (
+        <div className="fixed top-4 right-4 z-50 max-w-md animate-in slide-in-from-right duration-300">
+          <div className="rounded-2xl border border-emerald-200 bg-white shadow-2xl overflow-hidden">
+            <div className="bg-gradient-to-r from-emerald-500 to-emerald-600 px-6 py-4 flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-white/20">
+                  <CheckCircle2 className="h-6 w-6 text-white" />
+                </div>
+                <div>
+                  <h3 className="font-display text-base font-bold text-white">
+                    🎉 {lang === 'ar' ? 'تم تفعيل اشتراكك!' : 'Subscription Activated!'}
+                  </h3>
+                  <p className="text-xs text-emerald-50">
+                    {currentNotification.planTitle}
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowNotification(false)}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-white/80 hover:bg-white/10 transition-colors"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4">
+              {/* Welcome Message */}
+              {currentNotification.welcomeMessage && (
+                <div className="rounded-xl bg-blue-50 border border-blue-200 p-4">
+                  <p className="text-sm text-blue-900 leading-relaxed whitespace-pre-wrap">
+                    {currentNotification.welcomeMessage}
+                  </p>
+                </div>
+              )}
+
+              {/* Quick Stats */}
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-xl bg-zinc-50 border border-zinc-200 p-3 text-center">
+                  <p className="text-xs font-semibold text-zinc-600 mb-1">
+                    {lang === 'ar' ? 'عدد الحسابات' : 'Accounts'}
+                  </p>
+                  <p className="text-2xl font-bold text-blue-700">
+                    {currentNotification.accounts?.length || 1}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-zinc-50 border border-zinc-200 p-3 text-center">
+                  <p className="text-xs font-semibold text-zinc-600 mb-1">
+                    {lang === 'ar' ? 'المدة' : 'Duration'}
+                  </p>
+                  <p className="text-2xl font-bold text-emerald-600">
+                    {currentNotification.durationDays}{' '}
+                    <span className="text-sm">{lang === 'ar' ? 'يوم' : 'days'}</span>
+                  </p>
+                </div>
+              </div>
+
+              {/* CTA Button */}
+              <button
+                onClick={() => {
+                  setShowNotification(false);
+                  setActiveTab('active');
+                }}
+                className="w-full h-12 rounded-xl bg-gradient-to-r from-blue-600 to-blue-700 text-white font-semibold text-sm hover:from-blue-700 hover:to-blue-800 transition-all shadow-lg hover:shadow-xl"
+              >
+                {lang === 'ar' ? '🔓 عرض التفاصيل والأكواد' : '🔓 View Details & Codes'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

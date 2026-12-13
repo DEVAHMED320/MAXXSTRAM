@@ -7,6 +7,7 @@ import {
   CreditCard,
   Edit3,
   Eye,
+  LineChart,
   LogOut,
   MessageSquare,
   Package,
@@ -17,18 +18,22 @@ import {
   Tag,
   ToggleLeft,
   ToggleRight,
+  Megaphone,
   Trash2,
   Upload,
+  User,
+  Users,
   Wand2,
   X,
   XCircle,
 } from 'lucide-react';
 import { api, setAuthToken } from '../lib/api';
 import { useI18n } from '../lib/i18nWrapper';
+import { AdminAccountsManager } from './AdminAccountsManager';
+import { AnalyticsDashboard } from './AnalyticsDashboard';
 import type {
   AccountCredentials,
   AdminOverviewData,
-  ChatThread,
   ClientOrderView,
   PlanCategory,
   PlatformSettings,
@@ -40,7 +45,7 @@ import { BinanceQrDisplay } from './BinanceQrDisplay';
 import { BrandMark } from './BrandMark';
 import { LanguageSwitcher } from './LanguageSwitcher';
 
-type AdminModule = 'overview' | 'plans' | 'orders' | 'chats' | 'promos' | 'settings';
+type AdminModule = 'overview' | 'analytics' | 'plans' | 'orders' | 'accounts' | 'chats' | 'promos' | 'settings';
 
 interface AdminDashboardProps {
   user: UserProfile;
@@ -49,23 +54,7 @@ interface AdminDashboardProps {
   onLogout: () => void;
 }
 
-const IMAGE_PRESETS = [
-  { label: 'MovieTop IPTV (Top)', url: '/assets/aistudio/image_5b4c73be.png' },
-  { label: 'Shark Ultra 4K (Top)', url: '/assets/aistudio/image_0b5dd2d4.png' },
-  { label: 'Alpha ACs (Top)', url: '/assets/aistudio/image_7eb45868.png' },
-  { label: 'Sonic TV (Top)', url: '/assets/aistudio/image_8287a89f.png' },
-  { label: 'SmartX2 (Top)', url: '/assets/aistudio/image_48e18de3.png' },
-  { label: 'Matador Pro (Popular)', url: '/assets/aistudio/image_5ab99a15.png' },
-  { label: 'Xstream IPTV (Popular)', url: '/assets/aistudio/image_3680c287.png' },
-  { label: 'MYHD VIP (Popular)', url: '/assets/aistudio/image_7f6b8707.png' },
-  { label: 'Mi Star IPTV (Popular)', url: '/assets/aistudio/image_2fb063dc.png' },
-  { label: 'MMTV (Popular)', url: '/assets/aistudio/image_8c3d1159.png' },
-  { label: '4K Cinema (Top)', url: '/src/assets/images/plan_top_cinema_1797020911868.jpg' },
-  { label: 'Sports Ultra (Top)', url: '/src/assets/images/plan_top_sports_1797020911727.jpg' },
-  { label: 'Smart Family', url: '/src/assets/images/plan_popular_family_1797020914060.jpg' },
-  { label: 'VOD Library', url: '/src/assets/images/plan_new_vod_1797020912551.jpg' },
-  { label: 'Main Showcase', url: '/src/assets/images/hero_cinema_showcase_1797020913623.jpg' },
-];
+
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   user,
@@ -78,8 +67,35 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [overview, setOverview] = useState<AdminOverviewData | null>(null);
   const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
   const [orders, setOrders] = useState<ClientOrderView[]>([]);
-  const [chats, setChats] = useState<ChatThread[]>([]);
-  const [selectedThreadId, setSelectedThreadId] = useState<string>('');
+  
+  // New Client Chat System
+  const [clientChats, setClientChats] = useState<Array<{
+    clientAccountId: string;
+    clientName: string;
+    clientEmail: string;
+    lastMessage?: string;
+    lastMessageAt?: string;
+    unreadByAdmin: number;
+    hasActiveSubscription: boolean;
+    accountStatus: 'pending_activation' | 'active' | 'suspended';
+  }>>([]);
+  const [selectedClientId, setSelectedClientId] = useState<string>('');
+  const [selectedChatThread, setSelectedChatThread] = useState<{
+    id: string;
+    clientAccountId: string;
+    clientName: string;
+    clientEmail: string;
+    messages: Array<{
+      id: string;
+      senderId: string;
+      senderType: 'client' | 'admin';
+      senderName: string;
+      text: string;
+      createdAt: string;
+    }>;
+    unreadByAdmin: number;
+    lastMessageAt: string;
+  } | null>(null);
   const [replyText, setReplyText] = useState('');
   const [sendingReply, setSendingReply] = useState(false);
   const [settingsForm, setSettingsForm] = useState<PlatformSettings>({
@@ -109,6 +125,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [selectedOrder, setSelectedOrder] = useState<ClientOrderView | null>(null);
   const [verifyAccounts, setVerifyAccounts] = useState<Partial<AccountCredentials>[]>([]);
   const [verifyNote, setVerifyNote] = useState('');
+  const [verifyGuide, setVerifyGuide] = useState('');
+  const [verifyWelcomeMsg, setVerifyWelcomeMsg] = useState('');
   const [verifying, setVerifying] = useState(false);
 
   // Plan Editor Modal State
@@ -119,17 +137,44 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [planCategory, setPlanCategory] = useState<PlanCategory>('popular');
   const [planPrice, setPlanPrice] = useState('49');
   const [planDuration, setPlanDuration] = useState('365');
+  const [planDisplayOrder, setPlanDisplayOrder] = useState('1');
   const [planChannels, setPlanChannels] = useState('14000');
   const [planVod, setPlanVod] = useState('45000');
   const [planQuality, setPlanQuality] = useState('4K HDR');
   const [planDevices, setPlanDevices] = useState('1');
-  const [planImage, setPlanImage] = useState(IMAGE_PRESETS[0].url);
+  const [planImage, setPlanImage] = useState('');
   const [planFeaturesText, setPlanFeaturesText] = useState('');
   const [planActive, setPlanActive] = useState(true);
   const [savingPlan, setSavingPlan] = useState(false);
 
   // Settings State
   const [savingSettings, setSavingSettings] = useState(false);
+
+  // Image Upload Handler
+  const handlePlanImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    
+    // Check file type
+    if (!file.type.startsWith('image/')) {
+      setBannerError('Please upload a valid image file');
+      return;
+    }
+    
+    // Check file size (max 2MB)
+    if (file.size > 2 * 1024 * 1024) {
+      setBannerError('Image size must be less than 2MB');
+      return;
+    }
+    
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setPlanImage(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
 
   // Account Update State
   const [accountName, setAccountName] = useState(user.name);
@@ -149,21 +194,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setLoading(true);
     setBannerError('');
     try {
-      const [ovRes, plRes, ordRes, chRes, promoRes, bootRes] = await Promise.all([
+      const [ovRes, plRes, ordRes, clientChatsRes, promoRes, bootRes] = await Promise.all([
         api.getAdminOverview(),
         api.getAdminPlans(),
         api.getAdminOrders(),
-        api.getAdminChats(),
+        api.adminGetClientChats(),
         api.getAdminPromos(),
         api.getBootstrap(),
       ]);
       setOverview(ovRes.overview);
       setPlans(plRes.plans);
       setOrders(ordRes.orders);
-      setChats(chRes.chats);
+      setClientChats(clientChatsRes.chats);
       setPromos(promoRes.promos);
-      if (chRes.chats.length > 0 && !selectedThreadId) {
-        setSelectedThreadId(chRes.chats[0].id);
+      if (clientChatsRes.chats.length > 0 && !selectedClientId) {
+        setSelectedClientId(clientChatsRes.chats[0].clientAccountId);
       }
       setSettingsForm(bootRes.settings);
     } catch (err) {
@@ -181,14 +226,32 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     if (activeModule !== 'chats') return;
     const timer = window.setInterval(async () => {
       try {
-        const res = await api.getAdminChats();
-        setChats(res.chats);
-      } catch {
-        // Ignore transient polling error
+        const res = await api.adminGetClientChats();
+        setClientChats(res.chats);
+      } catch (err) {
+        console.error('Failed to refresh chats:', err);
       }
-    }, 4500);
+    }, 5000);
     return () => window.clearInterval(timer);
   }, [activeModule]);
+
+  // Load selected client chat thread
+  useEffect(() => {
+    if (!selectedClientId || activeModule !== 'chats') return;
+    
+    const loadThread = async () => {
+      try {
+        const res = await api.adminGetClientChatThread(selectedClientId);
+        setSelectedChatThread(res.thread);
+      } catch (err) {
+        console.error('Failed to load chat thread:', err);
+      }
+    };
+    
+    loadThread();
+    const timer = window.setInterval(loadThread, 3000);
+    return () => window.clearInterval(timer);
+  }, [selectedClientId, activeModule]);
 
   const notifySuccess = (msg: string) => {
     setBannerSuccess(msg);
@@ -207,7 +270,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setPlanVod('40000');
     setPlanQuality('4K Ultra HD');
     setPlanDevices('1');
-    setPlanImage(IMAGE_PRESETS[2].url);
+    setPlanImage('');
     setPlanFeaturesText(
       'Stable year-round streaming\nAll Smart TVs & mobile apps\nRenewable directly in account',
     );
@@ -222,6 +285,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setPlanCategory(plan.category);
     setPlanPrice(String(plan.priceUsdt));
     setPlanDuration(String(plan.durationDays));
+    setPlanDisplayOrder(String(plan.displayOrder || 1));
     setPlanChannels(String(plan.channelsCount));
     setPlanVod(String(plan.vodCount));
     setPlanQuality(plan.quality);
@@ -243,6 +307,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         category: planCategory,
         priceUsdt: Number(planPrice),
         durationDays: Number(planDuration) || 365,
+        displayOrder: Number(planDisplayOrder) || 1,
         channelsCount: Number(planChannels) || 10000,
         vodCount: Number(planVod) || 30000,
         quality: planQuality,
@@ -273,6 +338,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   };
 
   const handleDeletePlan = async (id: string) => {
+    // طلب تأكيد قبل الحذف
+    const plan = plans.find((p) => p.id === id);
+    if (!plan) return;
+    
+    const confirmMessage = t('admin.deletePlanConfirm', { title: plan.title });
+    if (!window.confirm(confirmMessage)) {
+      return;
+    }
+
     try {
       await api.deleteAdminPlan(id);
       setPlans((prev) => prev.filter((p) => p.id !== id));
@@ -363,6 +437,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         m3uUrl: primary?.m3uUrl,
         accounts: verifyAccounts,
         adminNote: verifyNote,
+        activationGuide: verifyGuide,
+        welcomeMessage: verifyWelcomeMsg,
       });
       setOrders((prev) => prev.map((o) => (o.id === res.order.id ? res.order : o)));
       setSelectedOrder(null);
@@ -465,14 +541,49 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   };
 
   const handleDeletePromo = async (id: string) => {
+    // تأكيد الحذف من الأدمن
+    if (!window.confirm(t('admin.confirmDeletePromo') || 'Delete this promo code?')) {
+      return;
+    }
+    
     setBannerError('');
     try {
+      // 1. حذف الكود من الداتابيز
       await api.deleteAdminPromo(id);
+      
+      // 2. حذف من الكاش المحلي
       setPromos((prev) => prev.filter((p) => p.id !== id));
+      
+      // 3. إعادة تحميل البيانات (يُحدّث activePromos في App.tsx)
+      // هذا يضمن اختفاء الكود من اللافتة فوراً
       onDataUpdated();
-      notifySuccess('Promo code deleted.');
+      
+      notifySuccess('Promo code deleted completely.');
     } catch (err) {
       setBannerError(err instanceof Error ? err.message : 'Unable to delete promo code.');
+    }
+  };
+
+  const handlePublishPromoToBanner = async (promo: PromoCode) => {
+    setBannerError('');
+    try {
+      // 1. تفعيل الكود إن لم يكن مفعلاً
+      let activePromo = promo;
+      if (!promo.active) {
+        const toggled = await api.updateAdminPromo(promo.id, { active: true });
+        activePromo = toggled.promo;
+        setPromos((prev) => prev.map((p) => (p.id === promo.id ? activePromo : p)));
+      }
+      // 2. تشغيل البانر + ضبط عنوانه باسم الكود
+      const res = await api.updateAdminSettings({
+        promoBannerEnabled: true,
+        promoBannerTitle: settingsForm.promoBannerTitle || '',
+      });
+      setSettingsForm(res.settings);
+      onDataUpdated();
+      notifySuccess(`${activePromo.code} ${t('admin.promoPublishedSuccess')}`);
+    } catch (err) {
+      setBannerError(err instanceof Error ? err.message : 'Unable to publish promo to banner.');
     }
   };
 
@@ -540,30 +651,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
-  // Support Chat handlers
-  const handleSelectThread = async (threadId: string) => {
-    setSelectedThreadId(threadId);
-    const found = chats.find((c) => c.id === threadId);
-    if (found && found.unreadByAdmin > 0) {
-      try {
-        await api.markAdminChatRead(threadId);
-        setChats((prev) =>
-          prev.map((c) => (c.id === threadId ? { ...c, unreadByAdmin: 0 } : c)),
-        );
-      } catch {
-        // Ignore
-      }
-    }
+  // Client Chat handlers
+  const handleSelectClient = (clientId: string) => {
+    setSelectedClientId(clientId);
   };
 
   const handleSendReply = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedThreadId || !replyText.trim()) return;
+    if (!selectedClientId || !replyText.trim()) return;
     setSendingReply(true);
     try {
-      const res = await api.replyAdminChat(selectedThreadId, replyText.trim());
-      setChats((prev) => prev.map((c) => (c.id === res.thread.id ? res.thread : c)));
+      const res = await api.adminReplyToClient(selectedClientId, replyText.trim());
+      setSelectedChatThread(res.thread);
       setReplyText('');
+      // Refresh chat list
+      const listRes = await api.adminGetClientChats();
+      setClientChats(listRes.chats);
     } catch (err) {
       setBannerError(err instanceof Error ? err.message : 'Unable to send reply.');
     } finally {
@@ -571,20 +674,25 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
-  const filteredOrders = orders.filter((o) =>
+  const filteredOrders = (orders || []).filter((o) =>
     orderFilter === 'all' ? true : o.status === orderFilter,
   );
-  const totalUnreadChats = chats.reduce((sum, c) => sum + c.unreadByAdmin, 0);
-  const selectedThread = chats.find((c) => c.id === selectedThreadId) || null;
+  const totalUnreadChats = (clientChats || []).reduce((sum, c) => sum + c.unreadByAdmin, 0);
 
   const navItems: { id: AdminModule; label: string; icon: React.ReactNode; badge?: number }[] = [
     { id: 'overview', label: t('admin.navOverview'), icon: <BarChart3 className="h-4 w-4" /> },
+    { id: 'analytics', label: 'Analytics', icon: <LineChart className="h-4 w-4" /> },
     { id: 'plans', label: t('admin.navPlans'), icon: <Package className="h-4 w-4" /> },
     {
       id: 'orders',
       label: t('admin.navOrders'),
       icon: <CreditCard className="h-4 w-4" />,
       badge: overview?.subscriptions.pendingCount || 0,
+    },
+    {
+      id: 'accounts',
+      label: isRtl ? 'حسابات العملاء' : 'Client Accounts',
+      icon: <Users className="h-4 w-4" />,
     },
     {
       id: 'chats',
@@ -596,7 +704,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       id: 'promos',
       label: t('admin.navPromos'),
       icon: <Tag className="h-4 w-4" />,
-      badge: promos.filter((p) => p.active).length,
+      badge: (promos || []).filter((p) => p.active).length,
     },
     { id: 'settings', label: t('admin.navSettings'), icon: <Settings className="h-4 w-4" /> },
   ];
@@ -728,6 +836,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
           ) : (
             <>
+              {/* MODULE 0: FULL ANALYTICS DASHBOARD */}
+              {activeModule === 'analytics' && (
+                <AnalyticsDashboard />
+              )}
+
               {/* MODULE 1: ANALYTICS & VISITORS */}
               {activeModule === 'overview' && overview && (
                 <div className="space-y-6">
@@ -909,7 +1022,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-zinc-100">
-                          {plans.map((rawPlan) => {
+                          {(plans || []).map((rawPlan) => {
                             const localized = translatePlan(rawPlan);
                             return (
                               <tr key={rawPlan.id} className="hover:bg-zinc-50/70">
@@ -965,7 +1078,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                       type="button"
                                       onClick={() => handleDeletePlan(rawPlan.id)}
                                       className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 text-zinc-600 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200"
-                                      aria-label="Delete"
+                                      aria-label={t('admin.deletePlan')}
+                                      title={t('admin.deletePlan')}
                                     >
                                       <Trash2 className="h-3.5 w-3.5" />
                                     </button>
@@ -1115,6 +1229,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </div>
               )}
 
+              {/* MODULE 3.5: CLIENT ACCOUNTS MANAGEMENT */}
+              {activeModule === 'accounts' && (
+                <AdminAccountsManager onDataUpdated={onDataUpdated} />
+              )}
+
               {/* MODULE 4: CLIENT SUPPORT & ISSUES CHAT */}
               {activeModule === 'chats' && (
                 <div className="space-y-4">
@@ -1126,43 +1245,49 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </div>
 
                   <div className="grid grid-cols-1 lg:grid-cols-12 rounded-2xl border border-zinc-200 bg-white overflow-hidden min-h-[520px]">
-                    {/* Threads List */}
+                    {/* Client List */}
                     <div className="lg:col-span-4 border-b lg:border-b-0 lg:border-e border-zinc-200 divide-y divide-zinc-100 max-h-[520px] overflow-y-auto">
-                      {chats.length === 0 ? (
+                      {!clientChats || clientChats.length === 0 ? (
                         <div className="p-6 text-center text-xs text-zinc-500">
                           {t('admin.noChats')}
                         </div>
                       ) : (
-                        chats.map((thread) => {
-                          const isSelected = thread.id === selectedThreadId;
-                          const lastMsg = thread.messages[thread.messages.length - 1];
+                        clientChats.map((chat) => {
+                          const isSelected = chat.clientAccountId === selectedClientId;
                           return (
                             <button
-                              key={thread.id}
+                              key={chat.clientAccountId}
                               type="button"
-                              onClick={() => handleSelectThread(thread.id)}
+                              onClick={() => handleSelectClient(chat.clientAccountId)}
                               className={`w-full text-start p-4 transition-colors ${
                                 isSelected ? 'bg-blue-50/70' : 'hover:bg-zinc-50'
                               }`}
                             >
                               <div className="flex items-center justify-between gap-2">
                                 <span className="text-xs font-bold text-zinc-900 truncate">
-                                  {thread.visitorName}
+                                  {chat.clientName}
                                 </span>
-                                {thread.unreadByAdmin > 0 && (
-                                  <span className="rounded-md bg-blue-700 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white tabular-nums">
-                                    {thread.unreadByAdmin}
-                                  </span>
-                                )}
+                                <div className="flex items-center gap-2">
+                                  {chat.hasActiveSubscription && (
+                                    <span className="rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
+                                      ✓
+                                    </span>
+                                  )}
+                                  {chat.unreadByAdmin > 0 && (
+                                    <span className="rounded-md bg-blue-700 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white tabular-nums">
+                                      {chat.unreadByAdmin}
+                                    </span>
+                                  )}
+                                </div>
                               </div>
-                              {thread.visitorEmail && (
-                                <p className="text-[11px] font-mono text-zinc-500 truncate mt-0.5">
-                                  {thread.visitorEmail}
+                              <p className="text-[11px] font-mono text-zinc-500 truncate mt-0.5">
+                                {chat.clientEmail}
+                              </p>
+                              {chat.lastMessage && (
+                                <p className="mt-1 text-xs text-zinc-600 truncate">
+                                  {chat.lastMessage}
                                 </p>
                               )}
-                              <p className="mt-1 text-xs text-zinc-600 truncate">
-                                {lastMsg ? lastMsg.text : t('admin.startedNewChat')}
-                              </p>
                             </button>
                           );
                         })
@@ -1171,7 +1296,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
                     {/* Active Conversation */}
                     <div className="lg:col-span-8 flex flex-col">
-                      {!selectedThread ? (
+                      {!selectedChatThread ? (
                         <div className="flex-1 flex items-center justify-center p-8 text-sm text-zinc-500">
                           {t('admin.selectChatPrompt')}
                         </div>
@@ -1180,17 +1305,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           <div className="border-b border-zinc-200 px-5 py-3.5 flex items-center justify-between bg-zinc-50/60">
                             <div>
                               <p className="text-sm font-bold text-zinc-900">
-                                {selectedThread.visitorName}
+                                {selectedChatThread.clientName}
                               </p>
                               <p className="text-[11px] text-zinc-500 font-mono">
-                                {selectedThread.visitorEmail || t('admin.websiteVisitor')}
+                                {selectedChatThread.clientEmail}
                               </p>
                             </div>
                           </div>
 
                           <div className="flex-1 overflow-y-auto p-5 space-y-3 bg-[#FAFAFA] max-h-[380px]">
-                            {selectedThread.messages.map((m) => {
-                              const isAdmin = m.senderRole === 'admin';
+                            {selectedChatThread.messages.map((m) => {
+                              const isAdmin = m.senderType === 'admin';
                               return (
                                 <div
                                   key={m.id}
@@ -1390,11 +1515,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               <th className="px-4 py-3 text-start">{t('admin.promoColDiscount')}</th>
                               <th className="px-4 py-3 text-start">{t('admin.promoColUses')}</th>
                               <th className="px-4 py-3 text-start">{t('admin.promoColStatus')}</th>
+                              <th className="px-4 py-3 text-start">{t('admin.promoPublishTitle')}</th>
                               <th className="px-4 py-3 text-end">{t('admin.colActions')}</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-zinc-100">
-                            {promos.map((promo) => (
+                            {(promos || []).map((promo) => (
                               <tr key={promo.id} className="hover:bg-zinc-50/70">
                                 <td className="px-4 py-3 font-mono text-xs font-extrabold text-zinc-900 whitespace-nowrap">
                                   {promo.code}
@@ -1428,14 +1554,25 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   </button>
                                 </td>
                                 <td className="px-4 py-3 text-end whitespace-nowrap">
-                                  <button
-                                    type="button"
-                                    onClick={() => handleDeletePromo(promo.id)}
-                                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 text-zinc-600 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200"
-                                    aria-label="Delete promo"
-                                  >
-                                    <Trash2 className="h-3.5 w-3.5" />
-                                  </button>
+                                  <div className="inline-flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => handlePublishPromoToBanner(promo)}
+                                      title={t('admin.promoPublishTitle')}
+                                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2.5 text-xs font-semibold text-blue-700 hover:bg-blue-100 hover:border-blue-300 transition-colors whitespace-nowrap"
+                                    >
+                                      <Megaphone className="h-3.5 w-3.5 shrink-0" />
+                                      <span>{t('admin.promoPublishBtn')}</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDeletePromo(promo.id)}
+                                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 text-zinc-600 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 transition-colors"
+                                      aria-label="Delete promo"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </button>
+                                  </div>
                                 </td>
                               </tr>
                             ))}
@@ -1896,6 +2033,34 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   />
                 </div>
 
+                {/* دليل الاستخدام */}
+                <div>
+                  <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                    📖 دليل الاستخدام (Usage Guide)
+                  </label>
+                  <textarea
+                    value={verifyGuide}
+                    onChange={(e) => setVerifyGuide(e.target.value)}
+                    placeholder="مثال: قم بتحميل التطبيق من الرابط التالي... أو استخدم الأكواد في أي مشغل IPTV..."
+                    rows={4}
+                    className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-xs text-zinc-900 focus:border-blue-700 focus:outline-none resize-none"
+                  />
+                </div>
+
+                {/* رسالة الترحيب */}
+                <div>
+                  <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                    💬 رسالة الترحيب (Welcome Message)
+                  </label>
+                  <textarea
+                    value={verifyWelcomeMsg}
+                    onChange={(e) => setVerifyWelcomeMsg(e.target.value)}
+                    placeholder="مثال: مرحباً بك! تم تفعيل اشتراكك بنجاح. نتمنى لك تجربة ممتعة..."
+                    rows={3}
+                    className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-xs text-zinc-900 focus:border-blue-700 focus:outline-none resize-none"
+                  />
+                </div>
+
                 <div className="flex flex-wrap items-center gap-3 pt-3 border-t border-zinc-100">
                   <button
                     type="button"
@@ -1943,169 +2108,287 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </button>
             </div>
 
-            <form onSubmit={handleSavePlan} className="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <form onSubmit={handleSavePlan} className="p-6 space-y-6 max-h-[80vh] overflow-y-auto">
+              {/* SECTION 1: معلومات الباقة */}
+              <div className="space-y-4">
+                <div className="flex items-center gap-2 pb-2 border-b border-zinc-200">
+                  <Package className="h-4 w-4 text-blue-700" />
+                  <h4 className="text-sm font-bold text-zinc-900">
+                    {t('admin.planInfoSection')}
+                  </h4>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                      {t('admin.planTitleLabel')} <span className="text-rose-600">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={planTitle}
+                      onChange={(e) => setPlanTitle(e.target.value)}
+                      placeholder="Cinema 4K Ultra Plan"
+                      className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm text-zinc-900 focus:border-blue-700 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                      {t('admin.storeCategoryLabel')} <span className="text-rose-600">*</span>
+                    </label>
+                    <select
+                      value={planCategory}
+                      onChange={(e) => setPlanCategory(e.target.value as PlanCategory)}
+                      className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm text-zinc-900 focus:border-blue-700 focus:outline-none bg-white"
+                    >
+                      <option value="top">{t('cat.top')}</option>
+                      <option value="popular">{t('cat.popular')}</option>
+                    </select>
+                  </div>
+                </div>
+
                 <div>
                   <label className="block text-xs font-semibold text-zinc-700 mb-1">
-                    {t('admin.planTitleLabel')}
+                    {t('admin.shortSubtitleLabel')} <span className="text-rose-600">*</span>
                   </label>
                   <input
                     type="text"
                     required
-                    value={planTitle}
-                    onChange={(e) => setPlanTitle(e.target.value)}
-                    placeholder="Cinema 4K Ultra Plan"
+                    value={planSubtitle}
+                    onChange={(e) => setPlanSubtitle(e.target.value)}
+                    placeholder={t('admin.subtitlePlaceholder')}
                     className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm text-zinc-900 focus:border-blue-700 focus:outline-none"
                   />
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-700 mb-1">
-                    {t('admin.storeCategoryLabel')}
-                  </label>
-                  <select
-                    value={planCategory}
-                    onChange={(e) => setPlanCategory(e.target.value as PlanCategory)}
-                    className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm text-zinc-900 focus:border-blue-700 focus:outline-none bg-white"
-                  >
-                    <option value="top">{t('cat.top')}</option>
-                    <option value="popular">{t('cat.popular')}</option>
-                    <option value="new">{t('cat.new')}</option>
-                    <option value="standard">{t('cat.standard')}</option>
-                  </select>
+              </div>
+
+              {/* SECTION 2: التسعير والمدة */}
+              <div className="space-y-4">
+                <div className="flex items-center gap-2 pb-2 border-b border-zinc-200">
+                  <CreditCard className="h-4 w-4 text-blue-700" />
+                  <h4 className="text-sm font-bold text-zinc-900">
+                    {t('admin.pricingSection')}
+                  </h4>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                      {t('admin.priceUsdtLabel')} <span className="text-rose-600">*</span>
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      step="0.5"
+                      required
+                      value={planPrice}
+                      onChange={(e) => setPlanPrice(e.target.value)}
+                      className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm font-mono text-zinc-900 focus:border-blue-700 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                      {t('admin.durationDaysLabel')} <span className="text-rose-600">*</span>
+                    </label>
+                    <input
+                      type="number"
+                      min="30"
+                      required
+                      value={planDuration}
+                      onChange={(e) => setPlanDuration(e.target.value)}
+                      className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm font-mono text-zinc-900 focus:border-blue-700 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                      {t('admin.displayOrderLabel')}
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      required
+                      value={planDisplayOrder}
+                      onChange={(e) => setPlanDisplayOrder(e.target.value)}
+                      className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm font-mono text-zinc-900 focus:border-blue-700 focus:outline-none"
+                      placeholder="1"
+                    />
+                  </div>
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-zinc-700 mb-1">
-                  {t('admin.shortSubtitleLabel')}
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={planSubtitle}
-                  onChange={(e) => setPlanSubtitle(e.target.value)}
-                  className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm text-zinc-900 focus:border-blue-700 focus:outline-none"
-                />
-              </div>
+              {/* SECTION 3: المحتوى */}
+              <div className="space-y-4">
+                <div className="flex items-center gap-2 pb-2 border-b border-zinc-200">
+                  <BarChart3 className="h-4 w-4 text-blue-700" />
+                  <h4 className="text-sm font-bold text-zinc-900">
+                    {t('admin.contentSection')}
+                  </h4>
+                </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-700 mb-1">
-                    {t('admin.priceUsdtLabel')}
-                  </label>
-                  <input
-                    type="number"
-                    min="1"
-                    step="0.5"
-                    required
-                    value={planPrice}
-                    onChange={(e) => setPlanPrice(e.target.value)}
-                    className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm font-mono text-zinc-900 focus:border-blue-700 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-700 mb-1">
-                    {t('admin.durationDaysLabel')}
-                  </label>
-                  <input
-                    type="number"
-                    min="30"
-                    required
-                    value={planDuration}
-                    onChange={(e) => setPlanDuration(e.target.value)}
-                    className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm font-mono text-zinc-900 focus:border-blue-700 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-700 mb-1">
-                    {t('admin.channelsCountLabel')}
-                  </label>
-                  <input
-                    type="number"
-                    required
-                    value={planChannels}
-                    onChange={(e) => setPlanChannels(e.target.value)}
-                    className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm font-mono text-zinc-900 focus:border-blue-700 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-700 mb-1">
-                    {t('admin.vodCountLabel')}
-                  </label>
-                  <input
-                    type="number"
-                    required
-                    value={planVod}
-                    onChange={(e) => setPlanVod(e.target.value)}
-                    className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm font-mono text-zinc-900 focus:border-blue-700 focus:outline-none"
-                  />
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                      {t('admin.channelsCountLabel')} <span className="text-rose-600">*</span>
+                    </label>
+                    <input
+                      type="number"
+                      required
+                      value={planChannels}
+                      onChange={(e) => setPlanChannels(e.target.value)}
+                      className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm font-mono text-zinc-900 focus:border-blue-700 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                      {t('admin.vodCountLabel')} <span className="text-rose-600">*</span>
+                    </label>
+                    <input
+                      type="number"
+                      required
+                      value={planVod}
+                      onChange={(e) => setPlanVod(e.target.value)}
+                      className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm font-mono text-zinc-900 focus:border-blue-700 focus:outline-none"
+                    />
+                  </div>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {/* SECTION 4: المواصفات التقنية */}
+              <div className="space-y-4">
+                <div className="flex items-center gap-2 pb-2 border-b border-zinc-200">
+                  <Settings className="h-4 w-4 text-blue-700" />
+                  <h4 className="text-sm font-bold text-zinc-900">
+                    {t('admin.technicalSection')}
+                  </h4>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                      {t('admin.qualityLabel')} <span className="text-rose-600">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={planQuality}
+                      onChange={(e) => setPlanQuality(e.target.value)}
+                      placeholder="4K Ultra HD"
+                      className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm text-zinc-900 focus:border-blue-700 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                      {t('admin.devicesLabel')} <span className="text-rose-600">*</span>
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="5"
+                      required
+                      value={planDevices}
+                      onChange={(e) => setPlanDevices(e.target.value)}
+                      className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm font-mono text-zinc-900 focus:border-blue-700 focus:outline-none"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* SECTION 5: صورة الباقة */}
+              <div className="space-y-4">
+                <div className="flex items-center gap-2 pb-2 border-b border-zinc-200">
+                  <Upload className="h-4 w-4 text-blue-700" />
+                  <h4 className="text-sm font-bold text-zinc-900">
+                    {t('admin.imageSection')}
+                  </h4>
+                </div>
+
+                {/* Image Upload */}
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-700 mb-2">
+                    {t('admin.uploadImageLabel')}
+                  </label>
+                  <label className="flex flex-col items-center justify-center w-full h-32 border-2 border-dashed border-zinc-300 rounded-lg cursor-pointer bg-zinc-50 hover:bg-zinc-100 transition-colors">
+                    <div className="flex flex-col items-center justify-center pt-5 pb-6">
+                      <Upload className="h-8 w-8 text-zinc-400 mb-2" />
+                      <p className="text-xs text-zinc-600 font-semibold">
+                        {t('admin.clickToUpload')}
+                      </p>
+                      <p className="text-[11px] text-zinc-500 mt-1">
+                        PNG, JPG, WEBP {t('admin.maxSize')} 2MB
+                      </p>
+                    </div>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handlePlanImageUpload}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+
+                {/* Image Preview */}
+                {planImage && (
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 mb-2">
+                      {t('admin.imagePreview')}
+                    </label>
+                    <div className="rounded-xl border-2 border-zinc-200 bg-zinc-50 p-3">
+                      <img
+                        src={planImage}
+                        alt="Plan preview"
+                        referrerPolicy="no-referrer"
+                        className="w-full h-40 object-cover rounded-lg"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* SECTION 6: المميزات */}
+              <div className="space-y-4">
+                <div className="flex items-center gap-2 pb-2 border-b border-zinc-200">
+                  <Tag className="h-4 w-4 text-blue-700" />
+                  <h4 className="text-sm font-bold text-zinc-900">
+                    {t('admin.featuresSection')}
+                  </h4>
+                </div>
+
                 <div>
                   <label className="block text-xs font-semibold text-zinc-700 mb-1">
-                    {t('admin.qualityLabel')}
+                    {t('admin.featuresLabel')}
                   </label>
-                  <input
-                    type="text"
-                    value={planQuality}
-                    onChange={(e) => setPlanQuality(e.target.value)}
+                  <textarea
+                    rows={4}
+                    value={planFeaturesText}
+                    onChange={(e) => setPlanFeaturesText(e.target.value)}
+                    placeholder={t('admin.featuresPlaceholder')}
                     className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm text-zinc-900 focus:border-blue-700 focus:outline-none"
                   />
+                  <p className="text-[11px] text-zinc-500 mt-1">
+                    {t('admin.featuresHint')}
+                  </p>
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-700 mb-1">
-                    {t('admin.devicesLabel')}
-                  </label>
+              </div>
+
+              {/* SECTION 7: الحالة */}
+              <div className="space-y-4">
+                <div className="flex items-center gap-2 pb-2 border-b border-zinc-200">
+                  <Eye className="h-4 w-4 text-blue-700" />
+                  <h4 className="text-sm font-bold text-zinc-900">
+                    {t('admin.visibilitySection')}
+                  </h4>
+                </div>
+
+                <label className="inline-flex items-center gap-2.5 text-xs font-semibold text-zinc-800 cursor-pointer">
                   <input
-                    type="number"
-                    min="1"
-                    max="5"
-                    value={planDevices}
-                    onChange={(e) => setPlanDevices(e.target.value)}
-                    className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm font-mono text-zinc-900 focus:border-blue-700 focus:outline-none"
+                    type="checkbox"
+                    checked={planActive}
+                    onChange={(e) => setPlanActive(e.target.checked)}
+                    className="h-4 w-4 rounded border-zinc-300 text-blue-700"
                   />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-700 mb-1">
-                    {t('admin.coverArtworkLabel')}
-                  </label>
-                  <select
-                    value={planImage}
-                    onChange={(e) => setPlanImage(e.target.value)}
-                    className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm text-zinc-900 bg-white focus:border-blue-700 focus:outline-none"
-                  >
-                    {IMAGE_PRESETS.map((p) => (
-                      <option key={p.url} value={p.url}>
-                        {p.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-zinc-700 mb-1">
-                  {t('admin.featuresLabel')}
+                  <span>{t('admin.activeVisibleCheck')}</span>
                 </label>
-                <textarea
-                  rows={3}
-                  value={planFeaturesText}
-                  onChange={(e) => setPlanFeaturesText(e.target.value)}
-                  className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm text-zinc-900 focus:border-blue-700 focus:outline-none"
-                />
               </div>
-
-              <label className="inline-flex items-center gap-2 text-xs font-semibold text-zinc-800">
-                <input
-                  type="checkbox"
-                  checked={planActive}
-                  onChange={(e) => setPlanActive(e.target.checked)}
-                  className="h-4 w-4 rounded border-zinc-300 text-blue-700"
-                />
-                <span>{t('admin.activeVisibleCheck')}</span>
-              </label>
 
               <div className="flex items-center justify-end gap-3 pt-2 border-t border-zinc-100">
                 <button

@@ -250,6 +250,10 @@
     "promoStatusActive": "نشط",
     "promoStatusDisabled": "معطل",
     "promoEmpty": "لا توجد أكواد خصم.",
+    "promoPublishBtn": "نشر",
+    "promoPublishTitle": "نشر على البانر",
+    "promoPublishedSuccess": "تم النشر على البانر!",
+    "confirmDeletePromo": "هل تريد حذف كود الخصم؟ لا يمكن التراجع عن هذا الإجراء.",
     "accountSlotLabel": "الحساب #{{index}} من {{total}}",
     "autoFillAllAccounts": "ملء تلقائي لكل {{qty}} الحسابات"
   }

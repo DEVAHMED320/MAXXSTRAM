@@ -220,7 +220,7 @@ export const HeroModern: React.FC<HeroModernProps> = ({ t, isRtl }) => {
         </div>
       </div>
 
-      <style jsx>{`
+      <style>{`
         @keyframes fade-in {
           from {
             opacity: 0;
