@@ -16,29 +16,28 @@
   }
 
   html {
-    scroll-behavior: smooth;
     font-family: var(--font-body);
-    width: 100vw;
-    max-width: 100vw;
-    overflow-x: hidden !important;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: clip !important;
     overscroll-behavior-x: none;
     position: relative;
   }
 
   body {
-    width: 100vw;
-    max-width: 100vw;
-    overflow-x: hidden !important;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: clip !important;
+    overflow-y: auto !important;
     overscroll-behavior-x: none;
     -webkit-tap-highlight-color: transparent;
     position: relative;
-    min-height: 100vh;
   }
 
   #root {
-    width: 100vw;
-    max-width: 100vw;
-    overflow-x: hidden !important;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: clip !important;
     position: relative;
   }
 
@@ -73,29 +72,27 @@
    PREMIUM ENHANCEMENTS - Professional Touches
    ============================================ */
 
-/* Custom Premium Scrollbar */
+/* Hide scrollbar but allow scrolling */
 ::-webkit-scrollbar {
-  width: 12px;
+  display: none;
+  width: 0;
+  height: 0;
 }
 
-::-webkit-scrollbar-track {
-  background: linear-gradient(180deg, #f8fafc, #f1f5f9);
-}
-
-::-webkit-scrollbar-thumb {
-  background: linear-gradient(180deg, #3b82f6, #2563eb);
-  border-radius: 10px;
-  border: 2px solid #f8fafc;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: linear-gradient(180deg, #2563eb, #1d4ed8);
-}
-
-/* Firefox Scrollbar */
+/* Firefox - hide scrollbar but allow scroll */
 * {
-  scrollbar-width: thin;
-  scrollbar-color: #3b82f6 #f1f5f9;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+html, body {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar {
+  display: none;
 }
 
 /* Premium Selection Color */
@@ -320,23 +317,21 @@ img {
    ============================================ */
 
 /* Prevent any element from causing horizontal scroll */
-* {
-  max-width: 100vw;
-}
-
-img,
-video,
-canvas,
-svg {
-  max-width: 100%;
-  height: auto;
-  display: block;
+@layer base {
+  img:not(.h-full),
+  video:not(.h-full),
+  canvas:not(.h-full),
+  svg {
+    max-width: 100%;
+    height: auto;
+    display: block;
+  }
 }
 
 /* Container responsive widths */
 .container {
   width: 100%;
-  max-width: 100vw;
+  max-width: 100%;
   margin-left: auto;
   margin-right: auto;
   padding-left: 1rem;
@@ -614,10 +609,10 @@ input[type="submit"],
   }
 }
 
-/* Smooth scrolling for mobile */
+/* Smooth scrolling disabled - no scroll needed */
 @media (max-width: 767px) {
   html {
-    -webkit-overflow-scrolling: touch;
+    overflow: hidden !important;
   }
 }
 

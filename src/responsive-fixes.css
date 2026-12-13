@@ -5,71 +5,69 @@
 
 /* Global Reset for Horizontal Scroll Prevention */
 html, body {
-  width: 100vw !important;
-  max-width: 100vw !important;
-  overflow-x: hidden !important;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: clip !important;
   position: relative;
 }
 
 #root {
-  width: 100vw !important;
-  max-width: 100vw !important;
-  overflow-x: hidden !important;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: clip !important;
   position: relative;
 }
 
 /* Prevent all elements from causing horizontal overflow */
 * {
-  max-width: 100vw;
   box-sizing: border-box;
 }
 
-/* Images, videos, and media */
-img, 
-video, 
-canvas, 
-iframe,
-svg,
-picture {
-  max-width: 100% !important;
-  height: auto;
-  display: block;
+/* Images, videos, and media (layered so Tailwind utilities like h-full always win) */
+@layer base {
+  img:not(.h-full),
+  video:not(.h-full),
+  canvas:not(.h-full),
+  iframe,
+  picture {
+    max-width: 100%;
+    height: auto;
+    display: block;
+  }
 }
 
-/* Containers and wrappers */
-.container,
-.wrapper,
-section,
-main,
-header,
-footer,
-nav,
-article,
-aside,
-div[class*="container"],
-div[class*="wrapper"] {
-  max-width: 100vw;
-  overflow-x: hidden;
-}
+@layer base {
+  /* Containers and wrappers */
+  .container,
+  .wrapper,
+  section,
+  main,
+  header,
+  footer,
+  nav,
+  article,
+  aside {
+    max-width: 100%;
+  }
 
-/* Grid and Flex containers */
-.grid,
-.flex,
-[class*="grid"],
-[class*="flex"] {
-  max-width: 100%;
-  overflow-x: hidden;
-}
+  /* Grid and Flex containers */
+  .grid,
+  .flex,
+  [class*="grid"],
+  [class*="flex"] {
+    max-width: 100%;
+  }
 
-/* Text overflow prevention */
-h1, h2, h3, h4, h5, h6, 
-p, span, a, li, td, th,
-div, section, article {
-  overflow-wrap: break-word;
-  word-wrap: break-word;
-  word-break: break-word;
-  hyphens: auto;
-  max-width: 100%;
+  /* Text overflow prevention */
+  h1, h2, h3, h4, h5, h6, 
+  p, span, a, li, td, th,
+  div, section, article {
+    overflow-wrap: break-word;
+    word-wrap: break-word;
+    word-break: break-word;
+    hyphens: auto;
+    max-width: 100%;
+  }
 }
 
 /* Pre and Code blocks */

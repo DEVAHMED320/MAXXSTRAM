@@ -14,7 +14,7 @@ export const PromoFloatingCard: React.FC<PromoFloatingCardProps> = ({
 }) => {
   const { t, isRtl } = useI18n();
   const [closed, setClosed] = useState(false);
-  const [minimized, setMinimized] = useState(false);
+  const [minimized, setMinimized] = useState(true);
   const [copiedCode, setCopiedCode] = useState('');
 
   if (settings.promoBannerEnabled === false || activePromos.length === 0 || closed) {

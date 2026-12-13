@@ -12,7 +12,27 @@
     "promoBannerEnabled": true,
     "promoBannerTitle": ""
   },
-  "users": [],
+  "users": [
+    {
+      "id": "usr-379ea9c5",
+      "name": "Admin",
+      "email": "admin@maxxstram.tv",
+      "role": "admin",
+      "passwordHash": "30bb97f111cc830c028cc11953b4d600a49687061539664ce02d137e1698596874dfa6de8b56cd4025c08276ce345dface82fdf4536edfa5b3acbd1ad8668eed",
+      "passwordSalt": "cc79e489a6ccbc1023569a75abc49a7e",
+      "createdAt": "2026-12-13T21:39:15.059Z"
+    },
+    {
+      "id": "admin-default-amin",
+      "name": "Amin Admin",
+      "email": "amin@max.com",
+      "phone": "",
+      "role": "admin",
+      "passwordHash": "0d9cf97f859a9137880c88c3d990546412d141f8eca163fd381503564c19f14324d2ea6b32b0656bd599d969dac4cf8817e471bcf48c72cf96a3160a629dbae8",
+      "passwordSalt": "dae1396fd09ecb71fca4a09efc51a6d1",
+      "createdAt": "2026-12-13T23:26:54.866Z"
+    }
+  ],
   "plans": [
     {
       "id": "plan-top-movietop",
@@ -320,7 +340,8 @@
       "2026-12-10": 204,
       "2026-12-11": 219,
       "2026-12-12": 195,
-      "2026-12-13": 235
+      "2026-12-13": 239,
+      "2026-12-14": 1
     },
     "monthly": {
       "2026-07": 2840,
@@ -328,17 +349,35 @@
       "2026-09": 3520,
       "2026-10": 3890,
       "2026-11": 4120,
-      "2026-12": 2194
+      "2026-12": 2199
     },
     "yearly": {
-      "2026": 19754
+      "2026": 19759
     },
     "seenSessionsByDay": {
       "2026-12-13": [
         "vis-1797169020973-k95cbu9",
         "vis-1797167826671-qnpo6xv",
-        "vis-1797174495949-6vn83pm"
+        "vis-1797174495949-6vn83pm",
+        "vis-1797183543420-8mkb5jy",
+        "vis-1797192252964-bzjhwdq",
+        "vis-1797195809020-rdevklb",
+        "vis-1797200523419-myj8y7w"
+      ],
+      "2026-12-14": [
+        "vis-1797200523419-myj8y7w"
       ]
     }
-  }
+  },
+  "revenueLedger": [
+    {
+      "orderId": "ord-2ac7d3a5",
+      "orderNumber": "SH-342730",
+      "planTitle": "MYHD VIP",
+      "userName": "Admin",
+      "userEmail": "",
+      "amountUsdt": 6,
+      "activatedAt": "2026-12-13T13:55:56.945Z"
+    }
+  ]
 }

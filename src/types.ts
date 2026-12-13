@@ -147,8 +147,18 @@ export interface AdminOverviewData {
     totalSold: number;
     pendingCount: number;
     activeCount: number;
+    currentlyActiveCount?: number;
     rejectedCount: number;
     totalRevenueUsdt: number;
+    recentActivatedSubscriptions?: Array<{
+      orderId: string;
+      orderNumber: string;
+      planTitle: string;
+      userName: string;
+      userEmail: string;
+      amountUsdt: number;
+      activatedAt: string;
+    }>;
   };
 }
 
@@ -161,7 +171,7 @@ export interface ClientAccount {
   phone?: string;
   accountStatus: 'pending_activation' | 'active' | 'suspended';
   hasActiveSubscription: boolean;
-  lastSubscriptionCheck: string;
+  lastSubscriptionCheck?: string;
   createdAt: string;
   activatedAt?: string;
   markedForDeletionAt?: string;

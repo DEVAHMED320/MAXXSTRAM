@@ -184,6 +184,27 @@ export const BinanceCheckoutModal: React.FC<BinanceCheckoutModalProps> = ({
     setError('');
     setSubmitting(true);
     try {
+      // Authenticate or register client account first so POST /api/orders receives a valid Bearer token
+      if (!user) {
+        if (authMode === 'register') {
+          const authRes = await api.clientRegister({
+            name: name.trim(),
+            email: email.trim(),
+            phone: phone.trim() || undefined,
+            password,
+          });
+          setAuthToken(authRes.token);
+          onUserAuthenticated(authRes.account);
+        } else {
+          const authRes = await api.clientLogin({
+            email: email.trim(),
+            password,
+          });
+          setAuthToken(authRes.token);
+          onUserAuthenticated(authRes.account);
+        }
+      }
+
       const res = await api.createOrder({
         planId: plan.id,
         quantity,
@@ -193,17 +214,6 @@ export const BinanceCheckoutModal: React.FC<BinanceCheckoutModalProps> = ({
         customerNote,
         isRenewal,
         parentOrderId,
-        ...(!user
-          ? {
-              account: {
-                mode: authMode,
-                name: authMode === 'register' ? name : undefined,
-                phone: authMode === 'register' ? phone : undefined,
-                email,
-                password,
-              },
-            }
-          : {}),
       });
       if (res.token && res.user) {
         setAuthToken(res.token);

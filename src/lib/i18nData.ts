@@ -835,20 +835,12 @@ export const AR_MESSAGES: Record<TranslationKey, string> = {
   'auth.phoneLabel': 'رقم الهاتف',
   'auth.optional': 'اختياري',
   'auth.passwordHint': 'على الأقل 6 أحرف',
-  'auth.adminSetupBtn': 'إنشاء حساب المدير',
+  'auth.adminSetupBtn': 'تعيين حساب الإدارة والدخول',
   'auth.adminLoginBtn': 'دخول لوحة الإدارة',
   'auth.createAccountBtn': 'إنشاء الحساب',
   'auth.registerBtn': 'إنشاء حساب جديد',
   'auth.signInBtn': 'تسجيل الدخول',
   'auth.registerSuccess': 'تم إنشاء الحساب بنجاح! يمكنك الآن طلب اشتراك.',
-  'auth.processing': 'جاري المعالجة...',
-  'auth.purchaseOnlyNote':
-    'يتم فتح حساب العميل حصرياً عند شراء باقة اشتراك وإتمام الدفع.',
-  'auth.nameLabel': 'الاسم',
-  'auth.adminSetupBtn': 'تعيين حساب الإدارة والدخول',
-  'auth.adminLoginBtn': 'دخول لوحة الإدارة',
-  'auth.createAccountBtn': 'إنشاء الحساب',
-  'auth.signInBtn': 'تسجيل الدخول',
   'auth.processing': 'جاري المعالجة...',
 
   // Admin Console

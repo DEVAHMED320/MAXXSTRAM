@@ -55,7 +55,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ mode, onAuthenticated, onC
             ? await api.setupAdmin({ name: name || 'Platform Admin', email, password })
             : await api.adminLogin({ email, password });
         setAuthToken(res.token);
-        onAuthenticated(res.admin || res.user);
+        onAuthenticated('admin' in res ? res.admin : res.user);
       } else {
         // Client authentication
         if (isRegisterMode) {

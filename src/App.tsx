@@ -1,12 +1,21 @@
-import { useCallback, useEffect, useState } from 'react';
-import { AdminDashboard } from './components/AdminDashboard';
-import { AuthModal } from './components/AuthModal';
-import { BinanceCheckoutModal } from './components/BinanceCheckoutModal';
-import { ClientPortal } from './components/ClientPortal';
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { FloatingSupportBar } from './components/FloatingSupportBar';
 import { PromoFloatingCard } from './components/PromoFloatingCard';
 import { Storefront } from './components/Storefront';
 import { api, getAuthToken, setAuthToken } from './lib/api';
+
+const AdminDashboard = lazy(() =>
+  import('./components/AdminDashboard').then((m) => ({ default: m.AdminDashboard })),
+);
+const AuthModal = lazy(() =>
+  import('./components/AuthModal').then((m) => ({ default: m.AuthModal })),
+);
+const BinanceCheckoutModal = lazy(() =>
+  import('./components/BinanceCheckoutModal').then((m) => ({ default: m.BinanceCheckoutModal })),
+);
+const ClientPortal = lazy(() =>
+  import('./components/ClientPortal').then((m) => ({ default: m.ClientPortal })),
+);
 import { Analytics } from './lib/analytics-api';
 import { I18nProvider } from './lib/i18nWrapper';
 import type {
@@ -39,7 +48,6 @@ export default function App() {
   const [settings, setSettings] = useState<PlatformSettings>(DEFAULT_SETTINGS);
   const [activePromos, setActivePromos] = useState<PublicPromoInfo[]>([]);
   const [user, setUser] = useState<UserProfile | null>(null);
-  const [loadingBootstrap, setLoadingBootstrap] = useState(true);
 
   const [checkoutTarget, setCheckoutTarget] = useState<{
     plan: SubscriptionPlan;
@@ -58,8 +66,6 @@ export default function App() {
       setActivePromos(Array.isArray(data.activePromos) ? data.activePromos : []);
     } catch {
       // Handled gracefully
-    } finally {
-      setLoadingBootstrap(false);
     }
   }, []);
 
@@ -127,21 +133,7 @@ export default function App() {
     });
   };
 
-  if (loadingBootstrap && plans.length === 0) {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50/30 to-indigo-50/40 flex items-center justify-center">
-        <div className="text-center space-y-3">
-          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-br from-blue-600 to-blue-700 shadow-lg animate-pulse">
-            <svg className="w-8 h-8 text-white" fill="currentColor" viewBox="0 0 20 20">
-              <path d="M2 6a2 2 0 012-2h6a2 2 0 012 2v8a2 2 0 01-2 2H4a2 2 0 01-2-2V6zM14.553 7.106A1 1 0 0014 8v4a1 1 0 00.553.894l2 1A1 1 0 0018 13V7a1 1 0 00-1.447-.894l-2 1z" />
-            </svg>
-          </div>
-          <p className="font-display text-xl font-bold text-zinc-900">Maxxstram</p>
-          <p className="text-sm text-zinc-600">Loading platform...</p>
-        </div>
-      </div>
-    );
-  }
+  // تم إزالة شاشة التحميل - يتم عرض الموقع مباشرة
 
   return (
     <I18nProvider plans={plans} settings={settings}>
@@ -166,25 +158,29 @@ export default function App() {
       )}
 
       {view === 'client' && user && (
-        <ClientPortal
-          user={user}
-          plans={plans}
-          settings={settings}
-          refreshSignal={portalRefreshSignal}
-          onBackToStore={() => setView('storefront')}
-          onOrderNewPlan={handleSelectPlan}
-          onRenewOrder={handleRenewOrder}
-          onLogout={handleLogout}
-        />
+        <Suspense fallback={<div className="min-h-screen bg-zinc-950" />}>
+          <ClientPortal
+            user={user}
+            plans={plans}
+            settings={settings}
+            refreshSignal={portalRefreshSignal}
+            onBackToStore={() => setView('storefront')}
+            onOrderNewPlan={handleSelectPlan}
+            onRenewOrder={handleRenewOrder}
+            onLogout={handleLogout}
+          />
+        </Suspense>
       )}
 
       {view === 'admin' && user && user.role === 'admin' && (
-        <AdminDashboard
-          user={user}
-          onBackToStore={() => setView('storefront')}
-          onDataUpdated={loadBootstrap}
-          onLogout={handleLogout}
-        />
+        <Suspense fallback={<div className="min-h-screen bg-zinc-950" />}>
+          <AdminDashboard
+            user={user}
+            onBackToStore={() => setView('storefront')}
+            onDataUpdated={loadBootstrap}
+            onLogout={handleLogout}
+          />
+        </Suspense>
       )}
 
       {/* Bottom Support Button: Telegram + Account (shown on Storefront & Client Portal) */}
@@ -211,29 +207,33 @@ export default function App() {
 
       {/* Binance Checkout & Payment Verification Modal */}
       {checkoutTarget && (
-        <BinanceCheckoutModal
-          plan={checkoutTarget.plan}
-          settings={settings}
-          user={user}
-          isRenewal={checkoutTarget.isRenewal}
-          parentOrderId={checkoutTarget.parentOrderId}
-          onUserAuthenticated={(u) => setUser(u)}
-          onOrderCreated={() => setPortalRefreshSignal((n) => n + 1)}
-          onGoToAccount={() => {
-            setCheckoutTarget(null);
-            setView('client');
-          }}
-          onClose={() => setCheckoutTarget(null)}
-        />
+        <Suspense fallback={null}>
+          <BinanceCheckoutModal
+            plan={checkoutTarget.plan}
+            settings={settings}
+            user={user}
+            isRenewal={checkoutTarget.isRenewal}
+            parentOrderId={checkoutTarget.parentOrderId}
+            onUserAuthenticated={(u) => setUser(u)}
+            onOrderCreated={() => setPortalRefreshSignal((n) => n + 1)}
+            onGoToAccount={() => {
+              setCheckoutTarget(null);
+              setView('client');
+            }}
+            onClose={() => setCheckoutTarget(null)}
+          />
+        </Suspense>
       )}
 
       {/* Auth Modal (Client or Admin) */}
       {authModalMode && (
-        <AuthModal
-          mode={authModalMode}
-          onAuthenticated={handleAuthenticated}
-          onClose={() => setAuthModalMode(null)}
-        />
+        <Suspense fallback={null}>
+          <AuthModal
+            mode={authModalMode}
+            onAuthenticated={handleAuthenticated}
+            onClose={() => setAuthModalMode(null)}
+          />
+        </Suspense>
       )}
     </I18nProvider>
   );

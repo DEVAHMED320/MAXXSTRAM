@@ -1,5 +1,5 @@
 import { connectDB } from './mongodb';
-import { ClientAccount, PendingSubscription, Order } from './models';
+import { ClientAccount, PendingSubscription, Order, ClientChat, StoreSnapshot } from './models';
 
 // ==================== ACCOUNT AUTO-DELETION SYSTEM ====================
 
@@ -21,21 +21,52 @@ export interface CleanupResult {
   errors: string[];
 }
 
-/**
- * Check if client has any active subscription
- */
-async function hasActiveSubscription(clientId: string): Promise<boolean> {
-  const activeOrder = await Order.findOne({
-    userId: clientId,
-    status: 'active',
-    expiresAt: { $gt: new Date().toISOString() }
-  });
-
-  return !!activeOrder;
+async function getSnapshotOrders(): Promise<Array<{ userId?: string; status?: string; expiresAt?: string }>> {
+  try {
+    const snap = await StoreSnapshot.findOne({ key: 'main' }).lean();
+    const orders = snap?.data?.orders;
+    if (Array.isArray(orders)) return orders;
+  } catch {
+    // Fallback to local store.json
+  }
+  try {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const storeFile = path.resolve(process.cwd(), 'data', 'store.json');
+    if (fs.existsSync(storeFile)) {
+      const parsed = JSON.parse(fs.readFileSync(storeFile, 'utf8'));
+      if (Array.isArray(parsed?.orders)) return parsed.orders;
+    }
+  } catch {
+    // Ignore local read error
+  }
+  return [];
 }
 
 /**
- * Check if client has pending subscription requests
+ * Check if client has any active subscription (MongoDB Order + StoreSnapshot/store.json)
+ */
+async function hasActiveSubscription(clientId: string): Promise<boolean> {
+  const nowIso = new Date().toISOString();
+  const activeOrder = await Order.findOne({
+    userId: clientId,
+    status: 'active',
+    expiresAt: { $gt: nowIso }
+  });
+
+  if (activeOrder) return true;
+
+  const snapshotOrders = await getSnapshotOrders();
+  return snapshotOrders.some(
+    (o) =>
+      o.userId === clientId &&
+      o.status === 'active' &&
+      (!o.expiresAt || o.expiresAt > nowIso),
+  );
+}
+
+/**
+ * Check if client has pending subscription requests (MongoDB PendingSubscription + StoreSnapshot/store.json)
  */
 async function hasPendingRequests(clientId: string): Promise<boolean> {
   const pendingRequest = await PendingSubscription.findOne({
@@ -43,7 +74,10 @@ async function hasPendingRequests(clientId: string): Promise<boolean> {
     status: 'pending'
   });
 
-  return !!pendingRequest;
+  if (pendingRequest) return true;
+
+  const snapshotOrders = await getSnapshotOrders();
+  return snapshotOrders.some((o) => o.userId === clientId && o.status === 'pending');
 }
 
 /**
@@ -55,6 +89,9 @@ async function deleteClientData(clientId: string): Promise<void> {
   
   // Delete all orders
   await Order.deleteMany({ userId: clientId });
+
+  // Delete client chat threads
+  await ClientChat.deleteMany({ clientAccountId: clientId });
   
   // Delete all pending subscriptions
   await PendingSubscription.deleteMany({ clientAccountId: clientId });
@@ -62,6 +99,32 @@ async function deleteClientData(clientId: string): Promise<void> {
   // Delete the account itself
   const deletedClient = await ClientAccount.findOne({ id: clientId });
   await ClientAccount.deleteOne({ id: clientId });
+
+  // Clean orders & chats from StoreSnapshot in MongoDB (RevenueLedger stays intact)
+  try {
+    const snap = await StoreSnapshot.findOne({ key: 'main' });
+    if (snap?.data && typeof snap.data === 'object') {
+      const snapData = snap.data as Record<string, any>;
+      let snapChanged = false;
+      if (Array.isArray(snapData.orders)) {
+        const before = snapData.orders.length;
+        snapData.orders = snapData.orders.filter((o: any) => o.userId !== clientId);
+        if (snapData.orders.length !== before) snapChanged = true;
+      }
+      if (Array.isArray(snapData.chats)) {
+        const before = snapData.chats.length;
+        snapData.chats = snapData.chats.filter((c: any) => c.userId !== clientId);
+        if (snapData.chats.length !== before) snapChanged = true;
+      }
+      if (snapChanged) {
+        snap.markModified('data');
+        snap.updatedAt = new Date().toISOString();
+        await snap.save();
+      }
+    }
+  } catch (err) {
+    console.warn(`⚠️ Failed to clean StoreSnapshot for ${clientId}:`, err);
+  }
   
   console.log(`🗑️  Deleted from MongoDB: ${clientId}`);
 
@@ -93,23 +156,23 @@ async function deleteClientData(clientId: string): Promise<void> {
         });
         
         const removedCount = originalLength - storeData.users.length;
-        
-        if (removedCount > 0) {
-          // Remove orders from store
-          if (Array.isArray(storeData.orders)) {
-            storeData.orders = storeData.orders.filter((order: any) => order.userId !== clientId);
-          }
-          
-          // Remove chats from store
-          if (Array.isArray(storeData.chats)) {
-            storeData.chats = storeData.chats.filter((chat: any) => chat.userId !== clientId);
-          }
-          
-          // Save updated store
+        let storeChanged = removedCount > 0;
+
+        if (Array.isArray(storeData.orders)) {
+          const beforeOrders = storeData.orders.length;
+          storeData.orders = storeData.orders.filter((order: any) => order.userId !== clientId);
+          if (storeData.orders.length !== beforeOrders) storeChanged = true;
+        }
+
+        if (Array.isArray(storeData.chats)) {
+          const beforeChats = storeData.chats.length;
+          storeData.chats = storeData.chats.filter((chat: any) => chat.userId !== clientId);
+          if (storeData.chats.length !== beforeChats) storeChanged = true;
+        }
+
+        if (storeChanged) {
           fs.writeFileSync(STORE_FILE, JSON.stringify(storeData, null, 2), 'utf8');
-          console.log(`🗑️  Deleted from store.json: ${clientId} (${removedCount} user(s))`);
-        } else {
-          console.log(`ℹ️  Client ${clientId} not found in store.json (MongoDB only)`);
+          console.log(`🗑️  Cleaned from store.json: ${clientId}`);
         }
       }
     }

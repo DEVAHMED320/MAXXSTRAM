@@ -46,7 +46,7 @@ export const AdminAccountsManager: React.FC<AdminAccountsManagerProps> = ({ onDa
   const loadAccounts = async () => {
     setLoading(true);
     try {
-      const response = await api.get('/admin/clients');
+      const response = await api.adminGetClients();
       setAccounts(response.clients || []);
       setFilteredAccounts(response.clients || []);
     } catch (error) {
@@ -60,7 +60,7 @@ export const AdminAccountsManager: React.FC<AdminAccountsManagerProps> = ({ onDa
   const loadAccountDetails = async (accountId: string) => {
     setLoadingDetails(true);
     try {
-      const response = await api.get(`/client/orders`);
+      const response = await api.getAdminOrders();
       // Filter orders for this specific client
       const clientOrders = response.orders?.filter((o: ClientOrderView) => o.userId === accountId) || [];
       setAccountDetails({ orders: clientOrders });
@@ -103,13 +103,11 @@ export const AdminAccountsManager: React.FC<AdminAccountsManagerProps> = ({ onDa
     setActionLoading(true);
     try {
       if (action === 'suspend') {
-        await api.post(`/admin/clients/${account.id}/suspend`, {
-          reason: 'Suspended by admin',
-        });
+        await api.adminSuspendClient(account.id, 'Suspended by admin');
       } else if (action === 'reactivate') {
-        await api.post(`/admin/clients/${account.id}/reactivate`, {});
+        await api.adminReactivateClient(account.id);
       } else if (action === 'delete') {
-        await api.delete(`/admin/clients/${account.id}`);
+        await api.adminDeleteClient(account.id);
         setSelectedAccount(null);
         setAccountDetails(null);
       }

@@ -22,7 +22,13 @@ const CATEGORY_TEXT_TONE: Record<PlanCategory, string> = {
   standard: 'text-zinc-500',
 };
 
-const HERO_IMAGE = '/assets/aistudio/1000010284_2f258f13.jpg';
+const HERO_SLIDES = [
+  { src: '/assets/aistudio/1000010284_2f258f13.jpg', durationMs: 4000, label: 'Maxxstram 4K' },
+  { src: '/assets/hero/hero-sports.jpg', durationMs: 2000, label: 'Live Sports' },
+  { src: '/assets/hero/hero-cinema.jpg', durationMs: 2000, label: '4K Cinema' },
+  { src: '/assets/hero/hero-series.jpg', durationMs: 2000, label: 'Series VOD' },
+  { src: '/assets/hero/hero-kids.jpg', durationMs: 2000, label: 'Kids & Family' },
+];
 
 export const Storefront: React.FC<StorefrontProps> = ({
   plans,
@@ -35,6 +41,16 @@ export const Storefront: React.FC<StorefrontProps> = ({
   const { t, translatePlan, isRtl } = useI18n();
   const [filter, setFilter] = useState<'all' | 'top' | 'popular' | 'new' | 'standard'>('all');
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
+  const [heroSlideIdx, setHeroSlideIdx] = useState(0);
+
+  // Auto-flip Hero book slides: 4s for main slide, 2s for complementary slides
+  useEffect(() => {
+    const duration = HERO_SLIDES[heroSlideIdx]?.durationMs ?? 2000;
+    const timer = window.setTimeout(() => {
+      setHeroSlideIdx((prev) => (prev + 1) % HERO_SLIDES.length);
+    }, duration);
+    return () => window.clearTimeout(timer);
+  }, [heroSlideIdx]);
 
   const localizedPlans = useMemo(() => plans.map(translatePlan), [plans, translatePlan]);
 
@@ -91,7 +107,7 @@ export const Storefront: React.FC<StorefrontProps> = ({
     <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#F8FAFC] text-[#111827]">
       {/* Premium Glassmorphic Header */}
       <header className="sticky top-0 z-50 w-full border-b border-white/20 bg-white/70 backdrop-blur-xl shadow-sm">
-        <div className="mx-auto flex w-full max-w-[1200px] items-center justify-between gap-2 sm:gap-6 px-3 sm:px-6 py-3 sm:py-3.5">
+        <div className="mx-auto flex w-full max-w-[1280px] items-center justify-between gap-2 sm:gap-6 px-3 sm:px-6 py-3 sm:py-3.5">
           <a href="#hero" className="inline-flex items-center shrink-0 transition-all duration-300 hover:opacity-80 hover:scale-105">
             <BrandMark brandName={settings.brandName} />
           </a>
@@ -138,7 +154,7 @@ export const Storefront: React.FC<StorefrontProps> = ({
       </header>
 
       {/* Section 1: Premium Modern Hero with Animated Background */}
-      <section id="hero" className="relative min-h-screen border-b border-zinc-200/80 bg-gradient-to-br from-slate-50 via-blue-50/30 to-indigo-50/40 overflow-hidden">
+      <section id="hero" className="relative flex-1 border-b border-zinc-200/80 bg-gradient-to-br from-slate-50 via-blue-50/30 to-indigo-50/40 overflow-hidden flex items-center">
         {/* Animated Background Elements */}
         <div className="absolute inset-0 overflow-hidden">
           <div className="absolute -top-24 -left-24 w-96 h-96 bg-blue-400/10 rounded-full blur-3xl animate-pulse-slow"></div>
@@ -155,156 +171,169 @@ export const Storefront: React.FC<StorefrontProps> = ({
           }}
         />
 
-        <div className="relative z-10 mx-auto w-full max-w-[1200px] px-4 sm:px-6 py-16 sm:py-20 lg:py-28">
-          {/* Hero Content */}
-          <div className="mx-auto max-w-4xl text-center space-y-6 sm:space-y-8 animate-fade-in-up">
-            {/* Premium Badge */}
-            <div className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-blue-600/10 to-indigo-600/10 backdrop-blur-sm border border-blue-200/50 px-5 py-2.5 text-sm font-semibold text-blue-700 shadow-sm animate-slide-down">
-              <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-500 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-600"></span>
-              </span>
-              {t('hero.kicker')}
-            </div>
-
-            {/* Main Title with Gradient */}
-            <h1
-              className="mx-auto font-display font-black bg-gradient-to-br from-zinc-900 via-zinc-800 to-zinc-900 bg-clip-text text-transparent leading-[1.15] break-words animate-fade-in-up"
-              style={{ 
-                fontSize: 'clamp(2rem, 5.5vw, 4rem)', 
-                textWrap: 'balance',
-                animationDelay: '0.1s'
-              }}
-            >
-              {t('hero.title')}
-            </h1>
-
-            {/* Subtitle with Better Spacing */}
-            <p 
-              className="mx-auto text-base sm:text-lg text-zinc-600 leading-relaxed max-w-2xl animate-fade-in-up"
-              style={{ animationDelay: '0.2s' }}
-            >
-              {t('hero.subtitle')}
-            </p>
-
-            {/* Feature Pills */}
-            <div 
-              className="flex flex-wrap items-center justify-center gap-3 animate-fade-in-up"
-              style={{ animationDelay: '0.3s' }}
-            >
-              <div className="inline-flex items-center gap-2 rounded-full bg-white/60 backdrop-blur-sm border border-emerald-200/60 px-4 py-2 text-sm font-medium text-emerald-700 shadow-sm">
-                <Check className="h-4 w-4" />
-                <span>Secure Payment</span>
+        <div className="relative z-10 mx-auto w-full max-w-[1280px] px-4 sm:px-6 py-6 sm:py-9 lg:py-11">
+          <div className="grid grid-cols-1 lg:grid-cols-12 items-center gap-6 lg:gap-8">
+            {/* Hero Content */}
+            <div className="lg:col-span-5 text-center lg:text-start space-y-3 sm:space-y-4 min-w-0">
+              {/* Badge */}
+              <div className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-blue-600/10 to-indigo-600/10 border border-blue-200/50 px-3.5 py-1.5 text-xs sm:text-sm font-semibold text-blue-700">
+                <span className="inline-flex rounded-full h-2 w-2 bg-blue-600 shrink-0"></span>
+                <span>{t('hero.kicker')}</span>
               </div>
-              <div className="inline-flex items-center gap-2 rounded-full bg-white/60 backdrop-blur-sm border border-blue-200/60 px-4 py-2 text-sm font-medium text-blue-700 shadow-sm">
-                <svg className="h-4 w-4" fill="currentColor" viewBox="0 0 20 20">
-                  <path fillRule="evenodd" d="M11.3 1.046A1 1 0 0112 2v5h4a1 1 0 01.82 1.573l-7 10A1 1 0 018 18v-5H4a1 1 0 01-.82-1.573l7-10a1 1 0 011.12-.38z" clipRule="evenodd" />
-                </svg>
-                <span>Instant Activation</span>
-              </div>
-              <div className="inline-flex items-center gap-2 rounded-full bg-white/60 backdrop-blur-sm border border-purple-200/60 px-4 py-2 text-sm font-medium text-purple-700 shadow-sm">
-                <Tv className="h-4 w-4" />
-                <span>18,500+ Channels</span>
-              </div>
-            </div>
 
-            {/* CTA Buttons - Premium Style */}
-            <div 
-              className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-2 animate-fade-in-up"
-              style={{ animationDelay: '0.4s' }}
-            >
-              <a
-                href="#catalog"
-                className="group relative inline-flex h-14 items-center justify-center gap-2.5 overflow-hidden rounded-2xl bg-gradient-to-r from-blue-600 to-blue-700 px-8 text-base font-bold text-white shadow-lg shadow-blue-500/30 transition-all duration-300 hover:scale-105 hover:shadow-xl hover:shadow-blue-500/40"
+              {/* Main Title */}
+              <h1
+                className="font-display font-black bg-gradient-to-br from-zinc-900 via-zinc-800 to-zinc-900 bg-clip-text text-transparent leading-[1.12] break-words"
+                style={{
+                  fontSize: 'clamp(1.5rem, 3.2vw, 2.75rem)',
+                  textWrap: 'balance',
+                }}
               >
-                <span className="relative z-10">{t('hero.ctaBrowse')}</span>
-                {isRtl ? (
-                  <ArrowUpLeft className="relative z-10 h-5 w-5 transition-transform group-hover:-translate-x-1 group-hover:-translate-y-1" />
-                ) : (
-                  <ArrowUpRight className="relative z-10 h-5 w-5 transition-transform group-hover:translate-x-1 group-hover:-translate-y-1" />
-                )}
-                <div className="absolute inset-0 bg-gradient-to-r from-blue-500 to-blue-600 opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
-              </a>
+                {t('hero.title')}
+              </h1>
 
-              <a
-                href="#binance-flow"
-                className="group inline-flex h-14 items-center justify-center gap-2.5 rounded-2xl border-2 border-zinc-300/60 bg-white/80 backdrop-blur-sm px-8 text-base font-bold text-zinc-800 shadow-sm transition-all duration-300 hover:scale-105 hover:border-zinc-400/80 hover:bg-white hover:shadow-md"
-              >
-                <svg className="h-5 w-5 transition-transform group-hover:scale-110" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-                <span>{t('hero.ctaPayment')}</span>
-              </a>
-            </div>
-          </div>
+              {/* Subtitle */}
+              <p className="mx-auto lg:mx-0 text-sm sm:text-base text-zinc-600 leading-relaxed max-w-xl">
+                {t('hero.subtitle')}
+              </p>
 
-          {/* Premium Hero Image with Floating Effect */}
-          <div 
-            className="mx-auto mt-12 sm:mt-16 max-w-[1000px] animate-fade-in-up"
-            style={{ animationDelay: '0.5s' }}
-          >
-            <div className="relative group">
-              {/* Glow Effect */}
-              <div className="absolute -inset-1 bg-gradient-to-r from-blue-600/20 via-purple-600/20 to-indigo-600/20 rounded-3xl blur-2xl opacity-75 group-hover:opacity-100 transition duration-500"></div>
-              
-              {/* Image Container */}
-              <div className="relative rounded-2xl sm:rounded-3xl border border-white/60 bg-white/40 backdrop-blur-sm p-3 sm:p-4 shadow-2xl transition-transform duration-500 group-hover:-translate-y-1">
-                <div className="overflow-hidden rounded-xl sm:rounded-2xl bg-zinc-100 shadow-inner">
-                  {!brokenImages['hero'] ? (
-                    <img
-                      src={HERO_IMAGE}
-                      alt={t('hero.title')}
-                      referrerPolicy="no-referrer"
-                      onError={() => markImageBroken('hero')}
-                      className="block w-full h-auto object-contain transition-transform duration-700 group-hover:scale-105"
-                    />
+              {/* Feature Pills */}
+              <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2">
+                <div className="inline-flex items-center gap-1.5 rounded-full bg-white/80 border border-emerald-200/60 px-3 py-1.5 text-xs font-medium text-emerald-700">
+                  <Check className="h-3 w-3 shrink-0" />
+                  <span>Secure Payment</span>
+                </div>
+                <div className="inline-flex items-center gap-1.5 rounded-full bg-white/80 border border-blue-200/60 px-3 py-1.5 text-xs font-medium text-blue-700">
+                  <svg className="h-3 w-3 shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                    <path fillRule="evenodd" d="M11.3 1.046A1 1 0 0112 2v5h4a1 1 0 01.82 1.573l-7 10A1 1 0 018 18v-5H4a1 1 0 01-.82-1.573l7-10a1 1 0 011.12-.38z" clipRule="evenodd" />
+                  </svg>
+                  <span>Instant Activation</span>
+                </div>
+                <div className="inline-flex items-center gap-1.5 rounded-full bg-white/80 border border-purple-200/60 px-3 py-1.5 text-xs font-medium text-purple-700">
+                  <Tv className="h-3 w-3 shrink-0" />
+                  <span>18,500+ Channels</span>
+                </div>
+              </div>
+
+              {/* CTA Buttons */}
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center lg:justify-start gap-3 pt-1">
+                <a
+                  href="#catalog"
+                  className="inline-flex h-11 sm:h-12 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-blue-700 px-6 text-sm sm:text-base font-bold text-white shadow-md hover:from-blue-700 hover:to-blue-800 transition-all"
+                >
+                  <span>{t('hero.ctaBrowse')}</span>
+                  {isRtl ? (
+                    <ArrowUpLeft className="h-4 w-4 sm:h-5 sm:w-5 shrink-0" />
                   ) : (
-                    <div className="flex aspect-[16/9] w-full flex-col items-center justify-center bg-gradient-to-br from-zinc-100 to-zinc-200 p-8 text-center">
-                      <Tv className="h-16 w-16 text-blue-600 mb-4 animate-pulse" />
-                      <p className="font-display text-xl font-bold text-zinc-900">4K Ultra HD IPTV</p>
-                      <p className="text-sm text-zinc-600 mt-2">Premium Streaming Experience</p>
-                    </div>
+                    <ArrowUpRight className="h-4 w-4 sm:h-5 sm:w-5 shrink-0" />
                   )}
-                </div>
-                
-                {/* Floating Info Bar */}
-                <div className="flex flex-wrap items-center justify-between gap-3 px-2 sm:px-3 pt-3 sm:pt-4 text-xs sm:text-sm">
-                  <span className="inline-flex items-center gap-2 text-zinc-700 font-medium">
-                    <svg className="h-4 w-4 text-blue-600" fill="currentColor" viewBox="0 0 20 20">
-                      <path d="M2 6a2 2 0 012-2h6a2 2 0 012 2v8a2 2 0 01-2 2H4a2 2 0 01-2-2V6zM14.553 7.106A1 1 0 0014 8v4a1 1 0 00.553.894l2 1A1 1 0 0018 13V7a1 1 0 00-1.447-.894l-2 1z" />
-                    </svg>
-                    {t('hero.captionLeft')}
-                  </span>
-                  <span className="inline-flex items-center gap-2 text-emerald-700 font-medium">
-                    <Check className="h-4 w-4" />
-                    {t('hero.captionRight')}
-                  </span>
+                </a>
+
+                <a
+                  href="#binance-flow"
+                  className="inline-flex h-11 sm:h-12 items-center justify-center gap-2 rounded-xl border border-zinc-300 bg-white px-6 text-sm sm:text-base font-bold text-zinc-800 hover:bg-zinc-50 transition-colors"
+                >
+                  <svg className="h-4 w-4 sm:h-5 sm:w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                  <span>{t('hero.ctaPayment')}</span>
+                </a>
+              </div>
+            </div>
+
+            {/* Hero Image - Larger, Eye-Catching & Proportional */}
+            <div className="lg:col-span-7 w-full max-w-[640px] lg:max-w-none mx-auto min-w-0">
+              <div className="relative">
+                {/* Subtle Ambient Glow Behind Showcase */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -inset-2 rounded-3xl bg-gradient-to-tr from-blue-600/20 via-indigo-500/15 to-purple-600/20 blur-2xl opacity-80"
+                />
+                <div className="relative rounded-2xl border border-blue-200/70 bg-white/95 p-2 shadow-[0_20px_50px_-12px_rgba(37,99,235,0.22)] backdrop-blur-sm">
+                  <div className="relative aspect-[16/10] max-h-[260px] sm:max-h-[340px] lg:max-h-[430px] w-full overflow-hidden rounded-xl bg-zinc-950">
+                    {HERO_SLIDES.map((slide, idx) => {
+                      const isActive = idx === heroSlideIdx;
+                      const slideKey = `hero-${idx}`;
+                      return (
+                        <div
+                          key={slide.src}
+                          aria-hidden={!isActive}
+                          className={`absolute inset-0 transition-all duration-700 ease-out ${
+                            isActive
+                              ? 'opacity-100 z-10'
+                              : 'opacity-0 z-0 pointer-events-none'
+                          }`}
+                          style={{
+                            transform: isActive
+                              ? 'perspective(1200px) rotateY(0deg) scale(1)'
+                              : `perspective(1200px) rotateY(${isRtl ? '14deg' : '-14deg'}) scale(0.97)`,
+                            transformOrigin: isRtl ? 'right center' : 'left center',
+                          }}
+                        >
+                          {!brokenImages[slideKey] ? (
+                            <>
+                              <img
+                                src={slide.src}
+                                alt=""
+                                aria-hidden="true"
+                                referrerPolicy="no-referrer"
+                                className="absolute inset-0 h-full w-full object-cover blur-xl scale-110 opacity-45 brightness-75 pointer-events-none select-none"
+                              />
+                              <img
+                                src={slide.src}
+                                alt={`${t('hero.title')} - ${slide.label}`}
+                                referrerPolicy="no-referrer"
+                                onError={() => markImageBroken(slideKey)}
+                                className="relative z-10 h-full w-full object-contain"
+                              />
+                            </>
+                          ) : (
+                            <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-zinc-100 to-zinc-200 p-4 text-center">
+                              <Tv className="h-10 w-10 text-blue-600 mb-2" />
+                              <p className="font-display text-base font-bold text-zinc-900">4K Ultra HD IPTV</p>
+                              <p className="text-xs text-zinc-600 mt-1">{slide.label}</p>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Floating Info Bar + Book Page Indicators */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-2 pt-2 sm:pt-2.5 text-xs">
+                    <span className="inline-flex items-center gap-1.5 text-zinc-700 font-medium">
+                      <svg className="h-3.5 w-3.5 text-blue-600 shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                        <path d="M2 6a2 2 0 012-2h6a2 2 0 012 2v8a2 2 0 01-2 2H4a2 2 0 01-2-2V6zM14.553 7.106A1 1 0 0014 8v4a1 1 0 00.553.894l2 1A1 1 0 0018 13V7a1 1 0 00-1.447-.894l-2 1z" />
+                      </svg>
+                      {t('hero.captionLeft')}
+                    </span>
+
+                    {/* Subtle Page Flip Indicators */}
+                    <div className="flex items-center gap-1.5" aria-label="Showcase slides">
+                      {HERO_SLIDES.map((slide, idx) => (
+                        <button
+                          key={slide.src}
+                          type="button"
+                          onClick={() => setHeroSlideIdx(idx)}
+                          aria-label={slide.label}
+                          className={`h-1.5 rounded-full transition-all duration-300 ${
+                            idx === heroSlideIdx
+                              ? 'w-5 bg-blue-600'
+                              : 'w-1.5 bg-zinc-300 hover:bg-zinc-400'
+                          }`}
+                        />
+                      ))}
+                    </div>
+
+                    <span className="inline-flex items-center gap-1.5 text-emerald-700 font-medium">
+                      <Check className="h-3.5 w-3.5 shrink-0" />
+                      {t('hero.captionRight')}
+                    </span>
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
-
-          {/* Premium Stats Grid */}
-          <div 
-            className="mt-16 sm:mt-20 grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 animate-fade-in-up"
-            style={{ animationDelay: '0.6s' }}
-          >
-            {[
-              { value: '+18,500', label: t('hero.statChannels'), icon: '📺' },
-              { value: t('hero.statDuration'), label: t('hero.statDurationLabel'), icon: '📅' },
-              { value: t('hero.statPayment'), label: t('hero.statPaymentLabel'), icon: '💳' },
-              { value: t('hero.statAccount'), label: t('hero.statAccountLabel'), icon: '🔐' },
-            ].map((stat, idx) => (
-              <div
-                key={idx}
-                className="group relative rounded-2xl bg-white/60 backdrop-blur-sm border border-white/80 p-6 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-lg hover:bg-white/80"
-              >
-                <div className="text-3xl mb-3 transition-transform duration-300 group-hover:scale-110">{stat.icon}</div>
-                <div className="font-mono text-2xl sm:text-3xl font-black text-zinc-900 tabular-nums">{stat.value}</div>
-                <div className="mt-2 text-xs sm:text-sm text-zinc-600 font-medium">{stat.label}</div>
-              </div>
-            ))}
           </div>
         </div>
 
@@ -442,15 +471,24 @@ export const Storefront: React.FC<StorefrontProps> = ({
                     className="relative min-w-0 w-full flex flex-col rounded-2xl border border-zinc-200/90 bg-white p-2.5 transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-sm"
                   >
                     
-                    <div className="aspect-[16/9] w-full overflow-hidden rounded-xl bg-gradient-to-br from-zinc-900 via-zinc-950 to-black">
+                    <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl bg-zinc-950">
                       {!brokenImages[plan.id] ? (
-                        <img
-                          src={plan.imageUrl}
-                          alt={plan.title}
-                          referrerPolicy="no-referrer"
-                          onError={() => markImageBroken(plan.id)}
-                          className="h-full w-full object-contain"
-                        />
+                        <>
+                          <img
+                            src={plan.imageUrl}
+                            alt=""
+                            aria-hidden="true"
+                            referrerPolicy="no-referrer"
+                            className="absolute inset-0 h-full w-full object-cover blur-xl scale-110 opacity-45 brightness-75 pointer-events-none select-none"
+                          />
+                          <img
+                            src={plan.imageUrl}
+                            alt={plan.title}
+                            referrerPolicy="no-referrer"
+                            onError={() => markImageBroken(plan.id)}
+                            className="relative z-10 h-full w-full object-contain"
+                          />
+                        </>
                       ) : (
                         <div className="flex h-full w-full items-center justify-center bg-zinc-100">
                           <Tv className="h-9 w-9 text-zinc-400" />
@@ -515,15 +553,24 @@ export const Storefront: React.FC<StorefrontProps> = ({
                     className="relative min-w-0 w-full flex flex-col rounded-2xl border border-zinc-200/90 bg-white p-2 transition-all duration-200 hover:-translate-y-0.5 hover:border-zinc-300 hover:shadow-sm"
                   >
                     
-                    <div className="aspect-[16/10] w-full overflow-hidden rounded-xl bg-gradient-to-br from-zinc-900 via-zinc-950 to-black">
+                    <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl bg-zinc-950">
                       {!brokenImages[plan.id] ? (
-                        <img
-                          src={plan.imageUrl}
-                          alt={plan.title}
-                          referrerPolicy="no-referrer"
-                          onError={() => markImageBroken(plan.id)}
-                          className="h-full w-full object-contain"
-                        />
+                        <>
+                          <img
+                            src={plan.imageUrl}
+                            alt=""
+                            aria-hidden="true"
+                            referrerPolicy="no-referrer"
+                            className="absolute inset-0 h-full w-full object-cover blur-xl scale-110 opacity-45 brightness-75 pointer-events-none select-none"
+                          />
+                          <img
+                            src={plan.imageUrl}
+                            alt={plan.title}
+                            referrerPolicy="no-referrer"
+                            onError={() => markImageBroken(plan.id)}
+                            className="relative z-10 h-full w-full object-contain"
+                          />
+                        </>
                       ) : (
                         <div className="flex h-full w-full items-center justify-center bg-zinc-100">
                           <Tv className="h-7 w-7 text-zinc-400" />

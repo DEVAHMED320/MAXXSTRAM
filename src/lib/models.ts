@@ -551,7 +551,45 @@ const AnalyticsDailySummarySchema = new Schema<IAnalyticsDailySummary>({
   conversionRate: { type: Number, default: 0 },
 });
 
+// Permanent Revenue Ledger - Never deleted by account/chat/analytics cleanup
+export interface IRevenueLedger extends Document {
+  orderId: string;
+  orderNumber: string;
+  planTitle: string;
+  userName: string;
+  userEmail: string;
+  amountUsdt: number;
+  activatedAt: string;
+}
+
+const RevenueLedgerSchema = new Schema<IRevenueLedger>({
+  orderId: { type: String, required: true, unique: true, index: true },
+  orderNumber: { type: String, required: true },
+  planTitle: { type: String, required: true },
+  userName: { type: String, default: '' },
+  userEmail: { type: String, default: '' },
+  amountUsdt: { type: Number, required: true },
+  activatedAt: { type: String, required: true, index: true },
+});
+
+// Store Snapshot Schema - Persists legacy store data in MongoDB for cloud deployments
+export interface IStoreSnapshot extends Document {
+  key: string;
+  data: Record<string, any>;
+  updatedAt: string;
+}
+
+const StoreSnapshotSchema = new Schema<IStoreSnapshot>({
+  key: { type: String, required: true, unique: true, index: true },
+  data: { type: Schema.Types.Mixed, required: true },
+  updatedAt: { type: String, required: true },
+});
+
 // Export models
+export const StoreSnapshot: Model<IStoreSnapshot> =
+  mongoose.models.StoreSnapshot || mongoose.model<IStoreSnapshot>('StoreSnapshot', StoreSnapshotSchema);
+export const RevenueLedger: Model<IRevenueLedger> =
+  mongoose.models.RevenueLedger || mongoose.model<IRevenueLedger>('RevenueLedger', RevenueLedgerSchema);
 export const User: Model<IUser> = mongoose.models.User || mongoose.model<IUser>('User', UserSchema);
 export const Plan: Model<IPlan> = mongoose.models.Plan || mongoose.model<IPlan>('Plan', PlanSchema);
 export const Order: Model<IOrder> = mongoose.models.Order || mongoose.model<IOrder>('Order', OrderSchema);

@@ -112,7 +112,7 @@ const MiniBarChart: React.FC<{
         const pct = (d[metric] / max) * 100;
         const isToday = i === data.length - 1;
         return (
-          <div key={d.date} className="flex-1 flex flex-col items-center gap-1 group relative">
+          <div key={d.date} className="flex-1 h-full flex flex-col items-center justify-end gap-1 group relative">
             <div
               className="w-full rounded-t-sm transition-all duration-300"
               style={{
@@ -387,13 +387,27 @@ export const AnalyticsDashboard: React.FC = () => {
           const payload = JSON.parse(e.data);
           if (payload.type === 'realtime') {
             setRealtime({ activeVisitors: payload.activeVisitors, sessions: payload.sessions });
-            // Also refresh the summary when SSE fires to keep KPIs fresh
             if (selectedDate === getToday()) {
               fetchSummary(selectedDate);
+            }
+          } else if (payload.type === 'update') {
+            fetchRealtime();
+            if (selectedDate === getToday()) {
+              fetchSummary(selectedDate);
+              fetchCountries(selectedDate);
             }
           }
         } catch {/* ignore parse errors */}
       };
+
+      // Also refresh every 30s as promised in the header
+      fallbackTimer = setInterval(() => {
+        fetchRealtime();
+        if (selectedDate === getToday()) {
+          fetchSummary(selectedDate);
+          fetchCountries(selectedDate);
+        }
+      }, 30_000);
 
       es.onerror = () => {
         // SSE failed — fall back to polling every 30s

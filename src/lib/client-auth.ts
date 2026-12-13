@@ -25,8 +25,10 @@ const getAuthSecret = (): string => {
   if (cachedSecret) return cachedSecret;
   
   if (!process.env.AUTH_SECRET) {
-    console.warn('⚠️  AUTH_SECRET not set in environment, using default secret');
-    // Use a consistent default secret instead of random
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('AUTH_SECRET environment variable must be set in production.');
+    }
+    console.warn('⚠️  AUTH_SECRET not set in environment, using development fallback secret');
     cachedSecret = 'maxxstram_default_secret_key_2026';
   } else {
     cachedSecret = process.env.AUTH_SECRET;

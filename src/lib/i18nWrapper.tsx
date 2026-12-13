@@ -37,7 +37,7 @@ export function useI18n() {
   
   return {
     t: (key: string, vars?: Record<string, string | number>) => {
-      return t(key, vars);
+      return vars ? t(key, vars) : t(key);
     },
     lang: i18n.language,
     langDisplayName: 
@@ -51,7 +51,7 @@ export function useI18n() {
     isTranslating: false,
     translationError: '',
     worldLanguages: AVAILABLE_LANGUAGES,
-    changeLanguage: async (code: string) => {
+    changeLanguage: async (code: string, _displayName?: string) => {
       // Support en, ar, fr, es, it, ru
       let targetLang = 'en';
       if (code.startsWith('ar')) targetLang = 'ar';

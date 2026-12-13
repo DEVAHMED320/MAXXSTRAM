@@ -20,8 +20,16 @@ const CACHE_DURATION = 24 * 60 * 60 * 1000; // 24 hours
  * Get geolocation from IP using ip-api.com (free, unlimited for non-commercial)
  */
 export async function getGeolocation(ip: string): Promise<GeolocationData> {
-  // Skip localhost/private IPs
-  if (!ip || ip === 'unknown' || ip.startsWith('127.') || ip.startsWith('192.168.') || ip.startsWith('10.')) {
+  // Skip localhost/private IPs (IPv4 & IPv6)
+  if (
+    !ip ||
+    ip === 'unknown' ||
+    ip === '::1' ||
+    ip.startsWith('::ffff:127.') ||
+    ip.startsWith('127.') ||
+    ip.startsWith('192.168.') ||
+    ip.startsWith('10.')
+  ) {
     return { country: 'Unknown', city: 'Unknown' };
   }
 
@@ -34,8 +42,8 @@ export async function getGeolocation(ip: string): Promise<GeolocationData> {
   try {
     // Using ip-api.com (free, no key required, 45 req/minute)
     const response = await fetch(`http://ip-api.com/json/${ip}?fields=status,country,city,countryCode,regionName,timezone,lat,lon`, {
-      timeout: 3000,
-    } as any);
+      signal: AbortSignal.timeout(3000),
+    });
 
     if (!response.ok) {
       throw new Error('Geolocation API failed');

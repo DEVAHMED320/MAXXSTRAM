@@ -266,6 +266,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setPlanCategory('popular');
     setPlanPrice('45');
     setPlanDuration('365');
+    setPlanDisplayOrder('1');
     setPlanChannels('12000');
     setPlanVod('40000');
     setPlanQuality('4K Ultra HD');
@@ -844,144 +845,113 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               {/* MODULE 1: ANALYTICS & VISITORS */}
               {activeModule === 'overview' && overview && (
                 <div className="space-y-6">
-                  <div>
-                    <h2 className="font-display text-xl font-bold text-zinc-900">
-                      {t('admin.overviewTitle')}
-                    </h2>
-                    <p className="text-xs text-zinc-500 mt-1">{t('admin.overviewDesc')}</p>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h2 className="font-display text-xl font-bold text-zinc-900">
+                        {t('admin.overviewTitle')}
+                      </h2>
+                      <p className="text-xs text-zinc-500 mt-1">{t('admin.overviewDesc')}</p>
+                    </div>
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                      {t('admin.permanentLedgerBadge')}
+                    </span>
                   </div>
 
-                  {/* Visitors KPIs */}
+                  {/* Permanent Revenue & Activated Subscriptions KPIs */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div className="rounded-2xl border border-blue-200 bg-gradient-to-br from-blue-50/70 to-white p-5">
+                      <p className="text-xs font-medium text-blue-800">{t('admin.totalRevenue')}</p>
+                      <p className="mt-2 font-mono text-3xl font-extrabold text-blue-700 tabular-nums">
+                        ${overview.subscriptions.totalRevenueUsdt.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </p>
+                      <p className="mt-1 text-[11px] text-zinc-500">USDT · {t('admin.confirmed')}</p>
+                    </div>
                     <div className="rounded-2xl border border-zinc-200 bg-white p-5">
-                      <p className="text-xs text-zinc-500">{t('admin.visitorsToday')}</p>
+                      <p className="text-xs font-medium text-zinc-500">{t('admin.totalSold')}</p>
                       <p className="mt-2 font-mono text-3xl font-bold text-zinc-900 tabular-nums">
-                        {overview.visitors.today.toLocaleString()}
+                        {overview.subscriptions.totalSold.toLocaleString()}
                       </p>
+                      <p className="mt-1 text-[11px] text-zinc-500">{t('admin.permanentCountNote')}</p>
                     </div>
                     <div className="rounded-2xl border border-zinc-200 bg-white p-5">
-                      <p className="text-xs text-zinc-500">{t('admin.visitorsMonth')}</p>
-                      <p className="mt-2 font-mono text-3xl font-bold text-zinc-900 tabular-nums">
-                        {overview.visitors.thisMonth.toLocaleString()}
+                      <p className="text-xs font-medium text-zinc-500">{t('admin.activeSubscriptions')}</p>
+                      <p className="mt-2 font-mono text-3xl font-bold text-emerald-700 tabular-nums">
+                        {(overview.subscriptions.currentlyActiveCount ?? overview.subscriptions.activeCount).toLocaleString()}
                       </p>
-                    </div>
-                    <div className="rounded-2xl border border-zinc-200 bg-white p-5">
-                      <p className="text-xs text-zinc-500">{t('admin.visitorsYear')}</p>
-                      <p className="mt-2 font-mono text-3xl font-bold text-zinc-900 tabular-nums">
-                        {overview.visitors.thisYear.toLocaleString()}
-                      </p>
-                    </div>
-                    <div className="rounded-2xl border border-zinc-200 bg-white p-5">
-                      <p className="text-xs text-zinc-500">{t('admin.totalRevenue')}</p>
-                      <p className="mt-2 font-mono text-3xl font-bold text-blue-700 tabular-nums">
-                        ${overview.subscriptions.totalRevenueUsdt.toLocaleString()}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Subscription Status KPIs */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <div className="rounded-2xl border border-zinc-200 bg-white p-5 flex items-center justify-between">
-                      <div>
-                        <p className="text-xs text-zinc-500">{t('admin.totalSold')}</p>
-                        <p className="mt-1.5 font-mono text-2xl font-bold text-zinc-900 tabular-nums">
-                          {overview.subscriptions.totalSold}
-                        </p>
-                      </div>
-                      <span className="text-xs font-semibold text-zinc-500">
-                        {t('admin.confirmed')}
-                      </span>
+                      <p className="mt-1 text-[11px] text-emerald-700 font-medium">{t('admin.liveNow')}</p>
                     </div>
                     <div className="rounded-2xl border border-zinc-200 bg-white p-5 flex items-center justify-between">
                       <div>
-                        <p className="text-xs text-zinc-500">{t('admin.pendingVerification')}</p>
-                        <p className="mt-1.5 font-mono text-2xl font-bold text-amber-600 tabular-nums">
-                          {overview.subscriptions.pendingCount}
+                        <p className="text-xs font-medium text-zinc-500">{t('admin.pendingVerification')}</p>
+                        <p className="mt-2 font-mono text-3xl font-bold text-amber-600 tabular-nums">
+                          {overview.subscriptions.pendingCount.toLocaleString()}
                         </p>
                       </div>
                       <button
                         type="button"
                         onClick={() => setActiveModule('orders')}
-                        className="text-xs font-semibold text-blue-700 hover:underline"
+                        className="text-xs font-semibold text-blue-700 hover:underline shrink-0"
                       >
                         {t('admin.reviewNow')}
                       </button>
                     </div>
-                    <div className="rounded-2xl border border-zinc-200 bg-white p-5 flex items-center justify-between">
-                      <div>
-                        <p className="text-xs text-zinc-500">{t('admin.activeSubscriptions')}</p>
-                        <p className="mt-1.5 font-mono text-2xl font-bold text-emerald-700 tabular-nums">
-                          {overview.subscriptions.activeCount}
-                        </p>
-                      </div>
-                      <span className="text-xs font-semibold text-emerald-700">
-                        {t('admin.liveNow')}
-                      </span>
-                    </div>
                   </div>
 
-                  {/* Daily & Monthly Visitors Charts */}
-                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                    <div className="lg:col-span-8 rounded-2xl border border-zinc-200 bg-white p-6 space-y-5">
-                      <div className="flex items-center justify-between">
+                  {/* Permanent Activated Subscriptions Breakdown */}
+                  <div className="rounded-2xl border border-zinc-200 bg-white overflow-hidden">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 px-5 py-4">
+                      <div>
                         <h3 className="font-display text-base font-bold text-zinc-900">
-                          {t('admin.dailyVisitorsTitle')}
+                          {t('admin.activatedLedgerTitle')}
                         </h3>
-                        <span className="text-xs text-zinc-500 font-mono tabular-nums">
-                          {t('admin.peak', { count: maxDailyVisitors })}
-                        </span>
+                        <p className="text-xs text-zinc-500 mt-0.5">{t('admin.activatedLedgerDesc')}</p>
                       </div>
-                      <div className="flex items-end gap-2 h-48 pt-4 border-b border-zinc-100">
-                        {overview.visitors.dailySeries.map((item) => {
-                          const heightPct = Math.max(
-                            8,
-                            Math.round((item.count / maxDailyVisitors) * 100),
-                          );
-                          return (
-                            <div
-                              key={item.date}
-                              className="flex-1 flex flex-col items-center justify-end gap-2 h-full group"
-                            >
-                              <span className="text-[10px] font-mono text-zinc-500 opacity-0 group-hover:opacity-100 transition-opacity tabular-nums">
-                                {item.count}
-                              </span>
-                              <div
-                                className="w-full rounded-t-md bg-blue-700/85 hover:bg-blue-700 transition-colors"
-                                style={{ height: `${heightPct}%` }}
-                                title={`${item.date}: ${item.count}`}
-                              />
-                            </div>
-                          );
-                        })}
-                      </div>
-                      <div className="flex justify-between text-[10px] font-mono text-zinc-400">
-                        <span>{overview.visitors.dailySeries[0]?.date}</span>
-                        <span>
-                          {
-                            overview.visitors.dailySeries[overview.visitors.dailySeries.length - 1]
-                              ?.date
-                          }
-                        </span>
-                      </div>
+                      <span className="font-mono text-xs font-bold text-blue-700 tabular-nums">
+                        {overview.subscriptions.totalSold} · ${overview.subscriptions.totalRevenueUsdt.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT
+                      </span>
                     </div>
-
-                    <div className="lg:col-span-4 rounded-2xl border border-zinc-200 bg-white p-6 space-y-4">
-                      <h3 className="font-display text-base font-bold text-zinc-900">
-                        {t('admin.monthlySummaryTitle')}
-                      </h3>
-                      <div className="space-y-3">
-                        {overview.visitors.monthlySeries.map((m) => (
-                          <div
-                            key={m.month}
-                            className="flex items-center justify-between border-b border-zinc-100 pb-2 text-sm"
-                          >
-                            <span className="font-mono text-xs text-zinc-600">{m.month}</span>
-                            <span className="font-mono font-bold text-zinc-900 tabular-nums">
-                              {t('admin.visitsCount', { count: m.count.toLocaleString() })}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-sm">
+                        <thead className="bg-zinc-50 text-xs font-semibold text-zinc-500 border-b border-zinc-200">
+                          <tr>
+                            <th className="px-4 py-3 text-start">{t('admin.colOrder')}</th>
+                            <th className="px-4 py-3 text-start">{t('admin.colPlan')}</th>
+                            <th className="px-4 py-3 text-start">{t('admin.colCustomer')}</th>
+                            <th className="px-4 py-3 text-start">{t('admin.colAmount')}</th>
+                            <th className="px-4 py-3 text-end">{t('admin.colDate')}</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-zinc-100">
+                          {(overview.subscriptions.recentActivatedSubscriptions || []).length === 0 ? (
+                            <tr>
+                              <td colSpan={5} className="px-4 py-8 text-center text-xs text-zinc-500">
+                                {t('admin.noActivatedYet')}
+                              </td>
+                            </tr>
+                          ) : (
+                            (overview.subscriptions.recentActivatedSubscriptions || []).map((item) => (
+                              <tr key={item.orderId} className="hover:bg-zinc-50/70">
+                                <td className="px-4 py-3 font-mono text-xs font-semibold text-zinc-900 whitespace-nowrap">
+                                  {item.orderNumber}
+                                </td>
+                                <td className="px-4 py-3 text-xs font-medium text-zinc-800">
+                                  {item.planTitle}
+                                </td>
+                                <td className="px-4 py-3 text-xs text-zinc-600">
+                                  {item.userName || item.userEmail || '—'}
+                                </td>
+                                <td className="px-4 py-3 font-mono text-xs font-bold text-emerald-700 tabular-nums whitespace-nowrap">
+                                  +${Number(item.amountUsdt).toFixed(2)} USDT
+                                </td>
+                                <td className="px-4 py-3 text-end font-mono text-xs text-zinc-500 whitespace-nowrap">
+                                  {new Date(item.activatedAt).toLocaleDateString()}
+                                </td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
                     </div>
                   </div>
                 </div>
@@ -1032,7 +1002,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                       src={rawPlan.imageUrl}
                                       alt={localized.title}
                                       referrerPolicy="no-referrer"
-                                      className="h-10 w-14 rounded-lg border border-zinc-200 object-cover shrink-0"
+                                      className="h-10 w-16 rounded-lg border border-zinc-200 bg-zinc-950 object-contain shrink-0"
                                     />
                                     <div className="min-w-0">
                                       <p className="font-semibold text-zinc-900 truncate max-w-[220px]">
@@ -2332,13 +2302,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <label className="block text-xs font-semibold text-zinc-700 mb-2">
                       {t('admin.imagePreview')}
                     </label>
-                    <div className="rounded-xl border-2 border-zinc-200 bg-zinc-50 p-3">
-                      <img
-                        src={planImage}
-                        alt="Plan preview"
-                        referrerPolicy="no-referrer"
-                        className="w-full h-40 object-cover rounded-lg"
-                      />
+                    <div className="rounded-xl border-2 border-zinc-200 bg-zinc-50 p-2">
+                      <div className="relative aspect-[16/10] max-h-48 w-full overflow-hidden rounded-lg bg-zinc-950">
+                        <img
+                          src={planImage}
+                          alt=""
+                          aria-hidden="true"
+                          referrerPolicy="no-referrer"
+                          className="absolute inset-0 h-full w-full object-cover blur-xl scale-110 opacity-45 brightness-75 pointer-events-none select-none"
+                        />
+                        <img
+                          src={planImage}
+                          alt="Plan preview"
+                          referrerPolicy="no-referrer"
+                          className="relative z-10 h-full w-full object-contain"
+                        />
+                      </div>
                     </div>
                   </div>
                 )}

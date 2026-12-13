@@ -12,14 +12,15 @@ export const HeroModern: React.FC<HeroModernProps> = ({ t, isRtl }) => {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    const canvasEl: HTMLCanvasElement = canvas;
 
-    const ctx = canvas.getContext('2d');
+    const ctx = canvasEl.getContext('2d');
     if (!ctx) return;
 
     // Set canvas size
     const resize = () => {
-      canvas.width = window.innerWidth;
-      canvas.height = window.innerHeight;
+      canvasEl.width = window.innerWidth;
+      canvasEl.height = window.innerHeight;
     };
     resize();
     window.addEventListener('resize', resize);
@@ -34,8 +35,8 @@ export const HeroModern: React.FC<HeroModernProps> = ({ t, isRtl }) => {
       opacity: number;
 
       constructor() {
-        this.x = Math.random() * canvas.width;
-        this.y = Math.random() * canvas.height;
+        this.x = Math.random() * canvasEl.width;
+        this.y = Math.random() * canvasEl.height;
         this.size = Math.random() * 2 + 0.5;
         this.speedX = (Math.random() - 0.5) * 0.5;
         this.speedY = (Math.random() - 0.5) * 0.5;
@@ -46,10 +47,10 @@ export const HeroModern: React.FC<HeroModernProps> = ({ t, isRtl }) => {
         this.x += this.speedX;
         this.y += this.speedY;
 
-        if (this.x > canvas.width) this.x = 0;
-        if (this.x < 0) this.x = canvas.width;
-        if (this.y > canvas.height) this.y = 0;
-        if (this.y < 0) this.y = canvas.height;
+        if (this.x > canvasEl.width) this.x = 0;
+        if (this.x < 0) this.x = canvasEl.width;
+        if (this.y > canvasEl.height) this.y = 0;
+        if (this.y < 0) this.y = canvasEl.height;
       }
 
       draw() {

@@ -2,6 +2,7 @@ import type {
   AccountCredentials,
   AdminOverviewData,
   ChatThread,
+  ClientAccount,
   ClientOrderView,
   PlatformSettings,
   PlanCategory,
@@ -280,20 +281,7 @@ export const api = {
       },
     ),
 
-  adminGetClients: () =>
-    request<{
-      clients: Array<{
-        id: string;
-        name: string;
-        email: string;
-        phone?: string;
-        accountStatus: string;
-        hasActiveSubscription: boolean;
-        createdAt: string;
-        activatedAt?: string;
-        markedForDeletionAt?: string;
-      }>;
-    }>('/api/admin/clients'),
+  adminGetClients: () => request<{ clients: ClientAccount[] }>('/api/admin/clients'),
 
   adminGetCleanupStatus: () =>
     request<{
@@ -438,6 +426,7 @@ export const api = {
     category: PlanCategory;
     priceUsdt: number;
     durationDays: number;
+    displayOrder?: number;
     channelsCount: number;
     vodCount: number;
     quality: string;
@@ -520,5 +509,22 @@ export const api = {
     request<{ settings: PlatformSettings }>('/api/admin/settings', {
       method: 'PUT',
       body: JSON.stringify(payload),
+    }),
+
+  adminSuspendClient: (clientId: string, reason?: string) =>
+    request<{ message: string }>(`/api/admin/clients/${encodeURIComponent(clientId)}/suspend`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    }),
+
+  adminReactivateClient: (clientId: string) =>
+    request<{ message: string }>(`/api/admin/clients/${encodeURIComponent(clientId)}/reactivate`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    }),
+
+  adminDeleteClient: (clientId: string) =>
+    request<{ message: string }>(`/api/admin/clients/${encodeURIComponent(clientId)}`, {
+      method: 'DELETE',
     }),
 };
