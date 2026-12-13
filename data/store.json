@@ -19,8 +19,8 @@
       "name": "Amin",
       "email": "amin51500@maxxstram.tv",
       "role": "admin",
-      "passwordHash": "013c7f6bef7209383da3123fc32b28ad1dabdc490e5b32a5027efcf2bd6047fef27c9830ba77483079f48e0890cf909db662adbdecaf2fcc8af485d084c967d4",
-      "passwordSalt": "59441008f11c7d03f51b84ef1e5ecbe7",
+      "passwordHash": "e6353afe1277f691c8a1b0160dc20a7f77b0b0564fdce609711d06b6b47ee83bb1d8c35e7396b65cafe44627860519c747a7103d47163d0ca70f67b33c42c27b",
+      "passwordSalt": "396724a30acf632cacb5bac758643a41",
       "createdAt": "2026-12-12T20:36:18.860Z"
     }
   ],

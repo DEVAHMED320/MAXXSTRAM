@@ -4,7 +4,6 @@ import type {
   SubscriptionPlan,
   SubscriptionOrder,
   ChatThread,
-  PromoCode,
   PlatformSettings,
 } from '../types';
 

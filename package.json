@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "migrate": "tsx migrate-to-mongodb.ts"
+    "migrate": "tsx migrate-to-mongodb.ts",
+    "reset-admin": "tsx reset-admin-password.ts"
   },
   "dependencies": {
     "@google/genai": "^3.9.0",
