@@ -1,0 +1,413 @@
+/* ============================================
+   CRITICAL RESPONSIVE FIXES
+   ضمان عدم وجود scroll أفقي على الإطلاق
+   ============================================ */
+
+/* Global Reset for Horizontal Scroll Prevention */
+html, body {
+  width: 100vw !important;
+  max-width: 100vw !important;
+  overflow-x: hidden !important;
+  position: relative;
+}
+
+#root {
+  width: 100vw !important;
+  max-width: 100vw !important;
+  overflow-x: hidden !important;
+  position: relative;
+}
+
+/* Prevent all elements from causing horizontal overflow */
+* {
+  max-width: 100vw;
+  box-sizing: border-box;
+}
+
+/* Images, videos, and media */
+img, 
+video, 
+canvas, 
+iframe,
+svg,
+picture {
+  max-width: 100% !important;
+  height: auto;
+  display: block;
+}
+
+/* Containers and wrappers */
+.container,
+.wrapper,
+section,
+main,
+header,
+footer,
+nav,
+article,
+aside,
+div[class*="container"],
+div[class*="wrapper"] {
+  max-width: 100vw;
+  overflow-x: hidden;
+}
+
+/* Grid and Flex containers */
+.grid,
+.flex,
+[class*="grid"],
+[class*="flex"] {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+/* Text overflow prevention */
+h1, h2, h3, h4, h5, h6, 
+p, span, a, li, td, th,
+div, section, article {
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+  word-break: break-word;
+  hyphens: auto;
+  max-width: 100%;
+}
+
+/* Pre and Code blocks */
+pre, code {
+  max-width: 100%;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+}
+
+/* Tables */
+table {
+  max-width: 100%;
+  overflow-x: auto;
+  display: block;
+}
+
+/* Forms and Inputs */
+input,
+textarea,
+select,
+button {
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+/* ============================================
+   MOBILE-SPECIFIC FIXES (< 768px)
+   ============================================ */
+
+@media (max-width: 767px) {
+  /* Ensure no element extends beyond viewport */
+  * {
+    max-width: 100vw !important;
+  }
+
+  /* Container padding for mobile */
+  .container,
+  section,
+  main {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+
+  /* Reduce excessive spacing on mobile */
+  .gap-8 {
+    gap: 1rem;
+  }
+
+  .gap-6 {
+    gap: 0.75rem;
+  }
+
+  /* Stack flex items on mobile */
+  .flex:not(.flex-row) {
+    flex-direction: column;
+  }
+
+  /* Full width buttons on mobile */
+  button:not(.inline) {
+    width: 100%;
+  }
+
+  /* Adjust typography for readability */
+  h1 {
+    font-size: clamp(1.75rem, 5vw, 2.5rem);
+  }
+
+  h2 {
+    font-size: clamp(1.5rem, 4vw, 2rem);
+  }
+
+  h3 {
+    font-size: clamp(1.25rem, 3vw, 1.75rem);
+  }
+
+  /* Hide horizontal scrollbar completely */
+  ::-webkit-scrollbar-x {
+    display: none;
+  }
+
+  /* Prevent zoom on input focus */
+  input[type="text"],
+  input[type="email"],
+  input[type="tel"],
+  input[type="password"],
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
+
+/* ============================================
+   TABLET FIXES (768px - 1023px)
+   ============================================ */
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  .container {
+    max-width: 768px;
+    margin-left: auto;
+    margin-right: auto;
+    padding-left: 1.5rem;
+    padding-right: 1.5rem;
+  }
+
+  /* 2-column grid on tablet */
+  .responsive-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* ============================================
+   DESKTOP FIXES (>= 1024px)
+   ============================================ */
+
+@media (min-width: 1024px) {
+  .container {
+    max-width: 1200px;
+    margin-left: auto;
+    margin-right: auto;
+    padding-left: 2rem;
+    padding-right: 2rem;
+  }
+
+  /* 3-column grid on desktop */
+  .responsive-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+/* ============================================
+   UTILITY CLASSES FOR RESPONSIVE DESIGN
+   ============================================ */
+
+/* Prevent horizontal scroll utility */
+.no-scroll-x {
+  overflow-x: hidden !important;
+  max-width: 100vw !important;
+}
+
+/* Full viewport width utility */
+.full-vw {
+  width: 100vw;
+  max-width: 100vw;
+}
+
+/* Contained width utility */
+.contained {
+  max-width: 100%;
+  overflow: hidden;
+}
+
+/* Responsive padding utility */
+.padding-responsive {
+  padding-left: clamp(1rem, 2vw, 2rem);
+  padding-right: clamp(1rem, 2vw, 2rem);
+}
+
+/* Safe area padding (for iPhone notch) */
+.safe-padding {
+  padding-left: max(1rem, env(safe-area-inset-left));
+  padding-right: max(1rem, env(safe-area-inset-right));
+  padding-top: max(0.5rem, env(safe-area-inset-top));
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+/* Aspect ratio utilities */
+.aspect-16-9 {
+  aspect-ratio: 16 / 9;
+  width: 100%;
+}
+
+.aspect-square {
+  aspect-ratio: 1 / 1;
+  width: 100%;
+}
+
+.aspect-4-3 {
+  aspect-ratio: 4 / 3;
+  width: 100%;
+}
+
+/* ============================================
+   ANIMATION PERFORMANCE
+   ============================================ */
+
+/* Use GPU acceleration for smooth animations */
+.gpu-accelerate {
+  transform: translateZ(0);
+  backface-visibility: hidden;
+  perspective: 1000px;
+}
+
+/* Smooth scrolling */
+.smooth-scroll {
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* ============================================
+   ACCESSIBILITY & UX
+   ============================================ */
+
+/* Focus visible for keyboard navigation */
+*:focus-visible {
+  outline: 2px solid #3b82f6;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Touch target size (minimum 44x44px for mobile) */
+@media (max-width: 767px) {
+  button,
+  a,
+  [role="button"],
+  input[type="button"],
+  input[type="submit"] {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0.75rem 1rem;
+  }
+}
+
+/* Better tap highlighting for mobile */
+* {
+  -webkit-tap-highlight-color: rgba(59, 130, 246, 0.1);
+  tap-highlight-color: rgba(59, 130, 246, 0.1);
+}
+
+/* ============================================
+   PRINT STYLES
+   ============================================ */
+
+@media print {
+  /* Hide unnecessary elements when printing */
+  .no-print,
+  button,
+  nav,
+  .floating-button {
+    display: none !important;
+  }
+
+  /* Optimize for printing */
+  * {
+    background: white !important;
+    color: black !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
+
+  /* Ensure content fits on page */
+  body {
+    max-width: 100%;
+    margin: 0;
+    padding: 1cm;
+  }
+
+  /* Page breaks */
+  h1, h2, h3, h4, h5, h6 {
+    page-break-after: avoid;
+  }
+
+  img {
+    max-width: 100% !important;
+    page-break-inside: avoid;
+  }
+}
+
+/* ============================================
+   REDUCED MOTION PREFERENCES
+   ============================================ */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ============================================
+   DARK MODE SUPPORT (Optional)
+   ============================================ */
+
+@media (prefers-color-scheme: dark) {
+  /* Add dark mode styles if needed */
+  :root {
+    color-scheme: dark;
+  }
+}
+
+/* ============================================
+   LANDSCAPE ORIENTATION
+   ============================================ */
+
+@media (orientation: landscape) and (max-height: 500px) {
+  /* Optimize for landscape mobile view */
+  .min-h-screen {
+    min-height: 100vh;
+  }
+
+  /* Reduce vertical spacing in landscape */
+  .py-16 {
+    padding-top: 2rem;
+    padding-bottom: 2rem;
+  }
+
+  .py-20 {
+    padding-top: 3rem;
+    padding-bottom: 3rem;
+  }
+}
+
+/* ============================================
+   HIGH RESOLUTION DISPLAYS
+   ============================================ */
+
+@media (-webkit-min-device-pixel-ratio: 2), (min-resolution: 192dpi) {
+  /* Optimize for retina displays */
+  img {
+    image-rendering: -webkit-optimize-contrast;
+    image-rendering: crisp-edges;
+  }
+}
+
+/* ============================================
+   DEBUG HELPER (Remove in production)
+   ============================================ */
+
+/* Uncomment to see overflow issues
+.debug-overflow * {
+  outline: 1px solid red;
+}
+
+.debug-overflow *:hover {
+  background: rgba(255, 0, 0, 0.1);
+}
+*/

@@ -6,7 +6,6 @@ import { ClientPortal } from './components/ClientPortal';
 import { FloatingSupportBar } from './components/FloatingSupportBar';
 import { PromoFloatingCard } from './components/PromoFloatingCard';
 import { Storefront } from './components/Storefront';
-import { LoadingScreen } from './components/LoadingScreen';
 import { api, getAuthToken, setAuthToken } from './lib/api';
 import { Analytics } from './lib/analytics-api';
 import { I18nProvider } from './lib/i18nWrapper';
@@ -35,7 +34,6 @@ const DEFAULT_SETTINGS: PlatformSettings = {
 };
 
 export default function App() {
-  const [isLoading, setIsLoading] = useState(true);
   const [view, setView] = useState<ActiveView>('storefront');
   const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
   const [settings, setSettings] = useState<PlatformSettings>(DEFAULT_SETTINGS);
@@ -78,13 +76,6 @@ export default function App() {
         .then((res) => setUser(res.user))
         .catch(() => setAuthToken(null));
     }
-
-    // Hide loading screen after a minimum time
-    const timer = setTimeout(() => {
-      setIsLoading(false);
-    }, 2000);
-
-    return () => clearTimeout(timer);
   }, [loadBootstrap]);
 
   // Track page view changes
@@ -135,11 +126,6 @@ export default function App() {
       parentOrderId: order.id,
     });
   };
-
-  // Show loading screen on initial load
-  if (isLoading) {
-    return <LoadingScreen onLoadComplete={() => setIsLoading(false)} />;
-  }
 
   if (loadingBootstrap && plans.length === 0) {
     return (

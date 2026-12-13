@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>اختبار الاستجابة - Responsive Test</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 2rem;
+            color: white;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        h1 {
+            text-align: center;
+            margin-bottom: 2rem;
+            font-size: clamp(1.5rem, 4vw, 2.5rem);
+        }
+
+        .test-box {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 15px;
+            padding: 2rem;
+            margin-bottom: 2rem;
+            border: 2px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .test-title {
+            font-size: 1.5rem;
+            margin-bottom: 1rem;
+            color: #ffd700;
+        }
+
+        .info-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1rem;
+            margin-top: 1rem;
+        }
+
+        .info-item {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 1rem;
+            border-radius: 10px;
+            text-align: center;
+        }
+
+        .info-label {
+            font-size: 0.875rem;
+            opacity: 0.8;
+            margin-bottom: 0.5rem;
+        }
+
+        .info-value {
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: #ffd700;
+        }
+
+        .status {
+            padding: 1rem;
+            border-radius: 10px;
+            margin-top: 1rem;
+            text-align: center;
+            font-weight: bold;
+            font-size: 1.25rem;
+        }
+
+        .status.success {
+            background: rgba(34, 197, 94, 0.3);
+            border: 2px solid #22c55e;
+        }
+
+        .status.warning {
+            background: rgba(234, 179, 8, 0.3);
+            border: 2px solid #eab308;
+        }
+
+        .status.error {
+            background: rgba(239, 68, 68, 0.3);
+            border: 2px solid #ef4444;
+        }
+
+        .test-element {
+            width: 100%;
+            max-width: 100%;
+            height: 100px;
+            background: linear-gradient(90deg, #60a5fa, #a78bfa);
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            margin-top: 1rem;
+        }
+
+        .buttons {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 1rem;
+            margin-top: 1rem;
+        }
+
+        button {
+            flex: 1;
+            min-width: 150px;
+            padding: 1rem 2rem;
+            background: rgba(255, 255, 255, 0.2);
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            border-radius: 10px;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        button:hover {
+            background: rgba(255, 255, 255, 0.3);
+            transform: translateY(-2px);
+        }
+
+        .device-info {
+            background: rgba(0, 0, 0, 0.3);
+            padding: 0.5rem 1rem;
+            border-radius: 5px;
+            display: inline-block;
+            margin-top: 0.5rem;
+        }
+
+        @media (max-width: 768px) {
+            body {
+                padding: 1rem;
+            }
+
+            .test-box {
+                padding: 1rem;
+            }
+
+            button {
+                min-width: 100%;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎯 اختبار الاستجابة الشامل</h1>
+        <p style="text-align: center; margin-bottom: 2rem; opacity: 0.9;">
+            Comprehensive Responsive Design Test
+        </p>
+
+        <!-- Screen Information -->
+        <div class="test-box">
+            <div class="test-title">📱 معلومات الشاشة - Screen Information</div>
+            <div class="info-grid">
+                <div class="info-item">
+                    <div class="info-label">عرض النافذة - Window Width</div>
+                    <div class="info-value" id="windowWidth">-</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">ارتفاع النافذة - Window Height</div>
+                    <div class="info-value" id="windowHeight">-</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">عرض الشاشة - Screen Width</div>
+                    <div class="info-value" id="screenWidth">-</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">Device Pixel Ratio</div>
+                    <div class="info-value" id="devicePixelRatio">-</div>
+                </div>
+            </div>
+            <div class="device-info" id="deviceType">
+                جاري التحميل...
+            </div>
+        </div>
+
+        <!-- Overflow Test -->
+        <div class="test-box">
+            <div class="test-title">🔍 اختبار Overflow</div>
+            <div class="test-element">
+                عنصر اختبار 100% العرض
+            </div>
+            <div class="status" id="overflowStatus">
+                جاري الفحص...
+            </div>
+        </div>
+
+        <!-- Responsive Grid Test -->
+        <div class="test-box">
+            <div class="test-title">📊 اختبار Grid المتجاوب</div>
+            <div class="info-grid">
+                <div class="info-item">عنصر 1</div>
+                <div class="info-item">عنصر 2</div>
+                <div class="info-item">عنصر 3</div>
+                <div class="info-item">عنصر 4</div>
+            </div>
+        </div>
+
+        <!-- Touch Test -->
+        <div class="test-box">
+            <div class="test-title">👆 اختبار اللمس - Touch Test</div>
+            <div class="buttons">
+                <button id="touchBtn1">زر 1</button>
+                <button id="touchBtn2">زر 2</button>
+                <button id="touchBtn3">زر 3</button>
+            </div>
+            <div class="status success" id="touchStatus" style="display: none;">
+                ✅ اللمس يعمل بشكل صحيح
+            </div>
+        </div>
+
+        <!-- Orientation Test -->
+        <div class="test-box">
+            <div class="test-title">🔄 اختبار الاتجاه - Orientation</div>
+            <div class="info-item">
+                <div class="info-label">الاتجاه الحالي</div>
+                <div class="info-value" id="orientation">-</div>
+            </div>
+        </div>
+
+        <!-- Performance Test -->
+        <div class="test-box">
+            <div class="test-title">⚡ اختبار الأداء - Performance</div>
+            <div class="info-grid">
+                <div class="info-item">
+                    <div class="info-label">وقت التحميل - Load Time</div>
+                    <div class="info-value" id="loadTime">-</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">استخدام الذاكرة - Memory</div>
+                    <div class="info-value" id="memory">-</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Summary -->
+        <div class="test-box">
+            <div class="test-title">✨ النتيجة النهائية - Final Result</div>
+            <div class="status" id="finalStatus">
+                جاري التحليل...
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Update screen information
+        function updateScreenInfo() {
+            document.getElementById('windowWidth').textContent = window.innerWidth + 'px';
+            document.getElementById('windowHeight').textContent = window.innerHeight + 'px';
+            document.getElementById('screenWidth').textContent = screen.width + 'px';
+            document.getElementById('devicePixelRatio').textContent = window.devicePixelRatio;
+
+            // Device type detection
+            const width = window.innerWidth;
+            let deviceType = '';
+            if (width < 640) {
+                deviceType = '📱 موبايل صغير - Small Mobile';
+            } else if (width < 768) {
+                deviceType = '📱 موبايل كبير - Large Mobile';
+            } else if (width < 1024) {
+                deviceType = '📱 تابلت - Tablet';
+            } else if (width < 1280) {
+                deviceType = '💻 لابتوب - Laptop';
+            } else {
+                deviceType = '🖥️ شاشة كبيرة - Large Screen';
+            }
+            document.getElementById('deviceType').textContent = deviceType;
+
+            // Orientation
+            const orientation = window.innerWidth > window.innerHeight ? 'أفقي - Landscape' : 'عمودي - Portrait';
+            document.getElementById('orientation').textContent = orientation;
+        }
+
+        // Check for horizontal overflow
+        function checkOverflow() {
+            const hasHorizontalScroll = document.documentElement.scrollWidth > document.documentElement.clientWidth;
+            const statusEl = document.getElementById('overflowStatus');
+            
+            if (hasHorizontalScroll) {
+                statusEl.className = 'status error';
+                statusEl.textContent = '❌ تحذير: يوجد scroll أفقي! | WARNING: Horizontal scroll detected!';
+            } else {
+                statusEl.className = 'status success';
+                statusEl.textContent = '✅ ممتاز: لا يوجد scroll أفقي | EXCELLENT: No horizontal scroll';
+            }
+        }
+
+        // Touch test
+        document.querySelectorAll('button[id^="touchBtn"]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.getElementById('touchStatus').style.display = 'block';
+                btn.textContent = '✓ ' + btn.textContent;
+            });
+        });
+
+        // Performance metrics
+        window.addEventListener('load', () => {
+            const loadTime = performance.now();
+            document.getElementById('loadTime').textContent = Math.round(loadTime) + 'ms';
+
+            if (performance.memory) {
+                const memory = (performance.memory.usedJSHeapSize / 1048576).toFixed(2);
+                document.getElementById('memory').textContent = memory + ' MB';
+            } else {
+                document.getElementById('memory').textContent = 'N/A';
+            }
+
+            // Final status
+            setTimeout(() => {
+                const hasOverflow = document.documentElement.scrollWidth > document.documentElement.clientWidth;
+                const finalStatus = document.getElementById('finalStatus');
+                
+                if (!hasOverflow && loadTime < 3000) {
+                    finalStatus.className = 'status success';
+                    finalStatus.textContent = '🎉 ممتاز! الموقع متجاوب بالكامل | EXCELLENT! Fully responsive';
+                } else if (!hasOverflow) {
+                    finalStatus.className = 'status warning';
+                    finalStatus.textContent = '⚠️ جيد: لكن يمكن تحسين الأداء | GOOD: But performance can be improved';
+                } else {
+                    finalStatus.className = 'status error';
+                    finalStatus.textContent = '❌ يحتاج تحسين: يوجد مشاكل | NEEDS IMPROVEMENT: Issues detected';
+                }
+            }, 100);
+        });
+
+        // Update on resize
+        window.addEventListener('resize', () => {
+            updateScreenInfo();
+            checkOverflow();
+        });
+
+        // Initial update
+        updateScreenInfo();
+        checkOverflow();
+
+        // Continuous monitoring
+        setInterval(() => {
+            checkOverflow();
+        }, 1000);
+    </script>
+</body>
+</html>
