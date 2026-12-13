@@ -5,7 +5,6 @@ import { fileURLToPath } from 'node:url';
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import dotenv from 'dotenv';
 import express from 'express';
-import { createServer as createViteServer } from 'vite';
 import { connectDB } from './src/lib/mongodb.ts';
 import type {
   AccountCredentials,
@@ -428,12 +427,20 @@ function createSeedStore(): StoreSchema {
 }
 
 function loadStore(): StoreSchema {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+  } catch {
+    // Read-only filesystem (e.g. Vercel Serverless)
   }
   if (!fs.existsSync(STORE_FILE)) {
     const initial = createSeedStore();
-    fs.writeFileSync(STORE_FILE, JSON.stringify(initial, null, 2), 'utf8');
+    try {
+      fs.writeFileSync(STORE_FILE, JSON.stringify(initial, null, 2), 'utf8');
+    } catch {
+      // Read-only filesystem (e.g. Vercel Serverless)
+    }
     return initial;
   }
   try {
@@ -507,12 +514,20 @@ function loadStore(): StoreSchema {
     }
 
     if (mutated) {
-      fs.writeFileSync(STORE_FILE, JSON.stringify(parsed, null, 2), 'utf8');
+      try {
+        fs.writeFileSync(STORE_FILE, JSON.stringify(parsed, null, 2), 'utf8');
+      } catch {
+        // Ignore on read-only filesystem
+      }
     }
     return parsed;
   } catch {
     const initial = createSeedStore();
-    fs.writeFileSync(STORE_FILE, JSON.stringify(initial, null, 2), 'utf8');
+    try {
+      fs.writeFileSync(STORE_FILE, JSON.stringify(initial, null, 2), 'utf8');
+    } catch {
+      // Ignore on read-only filesystem
+    }
     return initial;
   }
 }
@@ -588,11 +603,15 @@ function saveStore() {
     console.warn('⚠️ Local store.json write skipped:', err instanceof Error ? err.message : err);
   }
 
-  // Debounced sync to MongoDB so cloud restarts never lose data
-  if (mongoSyncTimer) clearTimeout(mongoSyncTimer);
-  mongoSyncTimer = setTimeout(() => {
+  // On Vercel Serverless, sync immediately; locally debounce 500ms
+  if (process.env.VERCEL) {
     persistStoreToMongoNow().catch(() => {});
-  }, 500);
+  } else {
+    if (mongoSyncTimer) clearTimeout(mongoSyncTimer);
+    mongoSyncTimer = setTimeout(() => {
+      persistStoreToMongoNow().catch(() => {});
+    }, 500);
+  }
 }
 
 async function flushStoreAndClearCache(clearTranslations = false): Promise<void> {
@@ -1035,12 +1054,53 @@ function createRateLimiter(options: { windowMs: number; max: number; message: st
   };
 }
 
-async function startServer() {
+async function cleanupOldChats() {
+  try {
+    await connectDB();
+    const { ClientChat } = await import('./src/lib/models.ts');
+
+    const retentionCutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const chatThreads = await ClientChat.find({});
+
+    let totalMessagesRemoved = 0;
+    let threadsUpdated = 0;
+
+    for (const thread of chatThreads) {
+      const originalMessageCount = thread.messages.length;
+      thread.messages = thread.messages.filter((msg: any) => {
+        const messageDate = new Date(msg.createdAt);
+        return messageDate >= retentionCutoff;
+      });
+
+      const messagesRemoved = originalMessageCount - thread.messages.length;
+      if (messagesRemoved > 0) {
+        thread.unreadByAdmin = 0;
+        thread.unreadByClient = 0;
+        thread.lastMessageAt =
+          thread.messages.length > 0
+            ? thread.messages[thread.messages.length - 1].createdAt
+            : new Date().toISOString();
+        await thread.save();
+        totalMessagesRemoved += messagesRemoved;
+        threadsUpdated++;
+      }
+    }
+
+    const deletedThreads = await ClientChat.deleteMany({ messages: { $size: 0 } });
+    console.log(
+      `🧹 Chat Cleanup: ${totalMessagesRemoved} msgs removed, ${threadsUpdated} threads updated, ${deletedThreads.deletedCount || 0} empty threads deleted`,
+    );
+  } catch (error) {
+    console.error('❌ Error during chat cleanup:', error);
+  }
+}
+
+export async function createApp(): Promise<express.Express> {
   // Hydrate store from MongoDB before accepting traffic
   await hydrateStoreFromMongo();
 
   const app = express();
-  const isProd = process.env.NODE_ENV === 'production';
+  const isProd = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
 
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
@@ -1102,33 +1162,43 @@ async function startServer() {
     const dbConnected = readyState === 1;
     res.status(200).json({
       status: 'ok',
+      platform: process.env.VERCEL ? 'vercel-serverless' : 'node-server',
       db: dbConnected ? 'connected' : 'disconnected',
       uptimeSeconds: Math.round(process.uptime()),
       timestamp: new Date().toISOString(),
     });
   });
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // ⏰ ANALYTICS AUTO-CLEANUP: كل 24 ساعة عند منتصف الليل
-  // ═══════════════════════════════════════════════════════════════════════════
-  const { scheduleAnalyticsCleanup } = await import('./src/lib/analytics-cleanup.ts');
-  
-  // الاحتفاظ ببيانات التحليلات لآخر 30 يوماً وحذف الأقدم فقط
-  const CLEANUP_MODE: 'full' | 'old' = 'old';
-  const DAYS_TO_KEEP = 30;
-  
-  scheduleAnalyticsCleanup(CLEANUP_MODE, DAYS_TO_KEEP);
-  // ═══════════════════════════════════════════════════════════════════════════
+  // Vercel Cron endpoint (runs daily at midnight via vercel.json)
+  app.get('/api/cron/cleanup', async (req, res) => {
+    const cronSecret = process.env.CRON_SECRET;
+    if (cronSecret && req.headers.authorization !== `Bearer ${cronSecret}`) {
+      res.status(401).json({ error: 'Unauthorized cron request.' });
+      return;
+    }
+    try {
+      const { cleanupOldAnalyticsData } = await import('./src/lib/analytics-cleanup.ts');
+      const { runAccountCleanup } = await import('./src/lib/account-cleanup.ts');
+      await Promise.all([
+        cleanupOldAnalyticsData(30),
+        runAccountCleanup(),
+        cleanupOldChats(),
+      ]);
+      res.json({ ok: true, timestamp: new Date().toISOString() });
+    } catch (err) {
+      console.error('Cron cleanup error:', err);
+      res.status(500).json({ error: 'Cron cleanup failed.' });
+    }
+  });
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // 🗑️  ACCOUNT AUTO-DELETION: كل 24 ساعة عند منتصف الليل
-  // ═══════════════════════════════════════════════════════════════════════════
-  const { scheduleAccountCleanup } = await import('./src/lib/account-cleanup.ts');
-  
-  // Schedule automatic account cleanup
-  scheduleAccountCleanup();
-  
-  console.log('✅ Account auto-deletion system activated');
+  if (!process.env.VERCEL) {
+    const { scheduleAnalyticsCleanup } = await import('./src/lib/analytics-cleanup.ts');
+    scheduleAnalyticsCleanup('old', 30);
+
+    const { scheduleAccountCleanup } = await import('./src/lib/account-cleanup.ts');
+    scheduleAccountCleanup();
+    console.log('✅ Account auto-deletion system activated');
+  }
   // ═══════════════════════════════════════════════════════════════════════════
 
   // Universal Automatic World-Language Translation Route (Server-Side Gemini API + Cache)
@@ -4235,92 +4305,36 @@ ${JSON.stringify(payloadForTranslation)}`;
     res.json({ settings: store.settings });
   });
 
-  // Vite integration / static serving
-  if (!isProd) {
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
-    });
-    app.use(vite.middlewares);
-  } else {
-    const distPath = path.resolve(ROOT_DIR, 'dist');
-    app.use(express.static(distPath, { maxAge: '7d' }));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
-    });
-  }
-
-  // ==================== AUTO CLEANUP SYSTEM ====================
-  /**
-   * Automatic Chat Cleanup System
-   * - Cleans up old chat messages every 24 hours
-   * - Keeps only messages from the last 24 hours
-   * - Prevents database bloat
-   */
-  async function cleanupOldChats() {
-    try {
-      await connectDB();
-      const { ClientChat } = await import('./src/lib/models.ts');
-      
-      const retentionCutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-      
-      // Find all chat threads
-      const chatThreads = await ClientChat.find({});
-      
-      let totalMessagesRemoved = 0;
-      let threadsUpdated = 0;
-      
-      for (const thread of chatThreads) {
-        const originalMessageCount = thread.messages.length;
-        
-        // Keep messages from the last 30 days
-        thread.messages = thread.messages.filter((msg: any) => {
-          const messageDate = new Date(msg.createdAt);
-          return messageDate >= retentionCutoff;
-        });
-        
-        const messagesRemoved = originalMessageCount - thread.messages.length;
-        
-        if (messagesRemoved > 0) {
-          // Reset unread counters if messages were removed
-          thread.unreadByAdmin = 0;
-          thread.unreadByClient = 0;
-          
-          // Update lastMessageAt if there are still messages
-          if (thread.messages.length > 0) {
-            thread.lastMessageAt = thread.messages[thread.messages.length - 1].createdAt;
-          } else {
-            thread.lastMessageAt = new Date().toISOString();
-          }
-          
-          await thread.save();
-          
-          totalMessagesRemoved += messagesRemoved;
-          threadsUpdated++;
-        }
-      }
-      
-      // Also delete empty chat threads (no messages at all)
-      const deletedThreads = await ClientChat.deleteMany({ messages: { $size: 0 } });
-      
-      console.log('\n🧹 Chat Cleanup Complete:');
-      console.log(`   → ${totalMessagesRemoved} old messages removed`);
-      console.log(`   → ${threadsUpdated} threads updated`);
-      console.log(`   → ${deletedThreads.deletedCount || 0} empty threads deleted`);
-      console.log(`   → Next cleanup in 24 hours\n`);
-      
-    } catch (error) {
-      console.error('❌ Error during chat cleanup:', error);
+  // Vite integration / static serving (skipped on Vercel because Vercel CDN serves dist/)
+  if (!process.env.VERCEL) {
+    if (!isProd) {
+      const { createServer: createViteServer } = await import('vite');
+      const vite = await createViteServer({
+        server: { middlewareMode: true },
+        appType: 'spa',
+      });
+      app.use(vite.middlewares);
+    } else {
+      const distPath = path.resolve(ROOT_DIR, 'dist');
+      app.use(express.static(distPath, { maxAge: '7d' }));
+      app.get('*', (_req, res) => {
+        res.sendFile(path.join(distPath, 'index.html'));
+      });
     }
   }
-  
+
+  return app;
+}
+
+async function startServer() {
+  const app = await createApp();
+
   // Run cleanup immediately on server start
   setTimeout(() => {
     console.log('\n🚀 Running initial chat cleanup...');
     cleanupOldChats();
-  }, 5000); // Wait 5 seconds after server start
-  
-  // Schedule cleanup every 24 hours (86400000 milliseconds)
+  }, 5000);
+
   const TWENTY_FOUR_HOURS = 24 * 60 * 60 * 1000;
   setInterval(() => {
     console.log('\n⏰ Scheduled chat cleanup starting...');
@@ -4363,7 +4377,9 @@ ${JSON.stringify(payloadForTranslation)}`;
   process.on('SIGINT', () => { void gracefulShutdown('SIGINT'); });
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start server:', err);
-  process.exit(1);
-});
+if (!process.env.VERCEL) {
+  startServer().catch((err) => {
+    console.error('Failed to start server:', err);
+    process.exit(1);
+  });
+}
