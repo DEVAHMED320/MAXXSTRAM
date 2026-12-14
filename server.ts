@@ -1157,6 +1157,11 @@ export async function createApp(): Promise<express.Express> {
 
   // Health check endpoint for cloud orchestrators & uptime monitors
   app.get('/api/health', async (_req, res) => {
+    try {
+      await connectDB();
+    } catch {
+      // Handled below via readyState
+    }
     const mongooseMod = await import('mongoose');
     const readyState = mongooseMod.default.connection.readyState;
     const dbConnected = readyState === 1;
