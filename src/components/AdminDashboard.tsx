@@ -819,7 +819,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
         </header>
 
-        <main className="flex-1 w-full min-w-0 p-4 sm:p-6 space-y-6 max-w-[1200px]">
+        <main className="flex-1 w-full min-w-0 p-4 sm:p-6 space-y-6 max-w-full overflow-x-hidden">
           {bannerError && (
             <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
               {bannerError}

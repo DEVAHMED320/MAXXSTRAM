@@ -446,7 +446,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
     <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#FAFAFA] text-[#111827] pb-24">
       {/* Top Bar */}
       <header className="border-b border-zinc-200 bg-white/95 backdrop-blur-md sticky top-0 z-30 w-full">
-        <div className="mx-auto flex w-full max-w-[1240px] items-center justify-between gap-2 sm:gap-4 px-3 sm:px-6 py-2.5 sm:py-3">
+        <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-2 sm:gap-4 px-3 sm:px-6 py-2.5 sm:py-3">
           <div className="flex items-center gap-2 sm:gap-3.5 min-w-0">
             <button
               type="button"
@@ -481,7 +481,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-[1240px] px-4 sm:px-6 py-5 sm:py-8 space-y-5 sm:space-y-6">
+      <main className="mx-auto w-full max-w-7xl px-4 sm:px-6 py-5 sm:py-8 space-y-5 sm:space-y-6">
         {/* Account Overview */}
         <section className="rounded-2xl border border-zinc-200 bg-white p-4 sm:p-6">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-5 sm:gap-6">

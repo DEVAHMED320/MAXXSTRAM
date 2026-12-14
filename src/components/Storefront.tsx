@@ -107,7 +107,7 @@ export const Storefront: React.FC<StorefrontProps> = ({
     <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#F8FAFC] text-[#111827]">
       {/* Premium Glassmorphic Header */}
       <header className="sticky top-0 z-50 w-full border-b border-white/20 bg-white/70 backdrop-blur-xl shadow-sm">
-        <div className="mx-auto flex w-full max-w-[1280px] items-center justify-between gap-2 sm:gap-6 px-3 sm:px-6 py-3 sm:py-3.5">
+        <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-2 sm:gap-6 px-3 sm:px-6 py-3 sm:py-3.5">
           <a href="#hero" className="inline-flex items-center shrink-0 transition-all duration-300 hover:opacity-80 hover:scale-105">
             <BrandMark brandName={settings.brandName} />
           </a>
@@ -157,9 +157,9 @@ export const Storefront: React.FC<StorefrontProps> = ({
       <section id="hero" className="relative flex-1 border-b border-zinc-200/80 bg-gradient-to-br from-slate-50 via-blue-50/30 to-indigo-50/40 overflow-hidden flex items-center">
         {/* Animated Background Elements */}
         <div className="absolute inset-0 overflow-hidden">
-          <div className="absolute -top-24 -left-24 w-96 h-96 bg-blue-400/10 rounded-full blur-3xl animate-pulse-slow"></div>
-          <div className="absolute -bottom-24 -right-24 w-96 h-96 bg-indigo-400/10 rounded-full blur-3xl animate-pulse-slower"></div>
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-purple-400/5 rounded-full blur-3xl animate-spin-very-slow"></div>
+          <div className="absolute -top-24 -left-24 w-64 h-64 sm:w-80 sm:h-80 lg:w-96 lg:h-96 bg-blue-400/10 rounded-full blur-3xl animate-pulse-slow"></div>
+          <div className="absolute -bottom-24 -right-24 w-64 h-64 sm:w-80 sm:h-80 lg:w-96 lg:h-96 bg-indigo-400/10 rounded-full blur-3xl animate-pulse-slower"></div>
+          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[min(600px,90vw)] h-[min(600px,90vw)] bg-purple-400/5 rounded-full blur-3xl animate-spin-very-slow"></div>
         </div>
 
         {/* Grid Pattern Overlay */}
@@ -171,7 +171,7 @@ export const Storefront: React.FC<StorefrontProps> = ({
           }}
         />
 
-        <div className="relative z-10 mx-auto w-full max-w-[1280px] px-4 sm:px-6 py-6 sm:py-9 lg:py-11">
+        <div className="relative z-10 mx-auto w-full max-w-7xl px-4 sm:px-6 py-6 sm:py-9 lg:py-11">
           <div className="grid grid-cols-1 lg:grid-cols-12 items-center gap-6 lg:gap-8">
             {/* Hero Content */}
             <div className="lg:col-span-5 text-center lg:text-start space-y-3 sm:space-y-4 min-w-0">
@@ -243,7 +243,7 @@ export const Storefront: React.FC<StorefrontProps> = ({
             </div>
 
             {/* Hero Image - Larger, Eye-Catching & Proportional */}
-            <div className="lg:col-span-7 w-full max-w-[640px] lg:max-w-none mx-auto min-w-0">
+            <div className="lg:col-span-7 w-full max-w-full lg:max-w-none mx-auto min-w-0">
               <div className="relative">
                 {/* Subtle Ambient Glow Behind Showcase */}
                 <div
@@ -251,7 +251,7 @@ export const Storefront: React.FC<StorefrontProps> = ({
                   className="pointer-events-none absolute -inset-2 rounded-3xl bg-gradient-to-tr from-blue-600/20 via-indigo-500/15 to-purple-600/20 blur-2xl opacity-80"
                 />
                 <div className="relative rounded-2xl border border-blue-200/70 bg-white/95 p-2 shadow-[0_20px_50px_-12px_rgba(37,99,235,0.22)] backdrop-blur-sm">
-                  <div className="relative aspect-[16/10] max-h-[260px] sm:max-h-[340px] lg:max-h-[430px] w-full overflow-hidden rounded-xl bg-zinc-950">
+                  <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl bg-zinc-950">
                     {HERO_SLIDES.map((slide, idx) => {
                       const isActive = idx === heroSlideIdx;
                       const slideKey = `hero-${idx}`;
@@ -417,7 +417,7 @@ export const Storefront: React.FC<StorefrontProps> = ({
 
       {/* Section 2: Simple & Harmonious Subscriptions Catalog */}
       <section id="catalog" className="bg-[#F8FAFC]">
-        <div className="mx-auto w-full max-w-[1200px] px-4 sm:px-6 py-10 sm:py-16">
+        <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 py-10 sm:py-16">
           <div className="mb-8 sm:mb-10 flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-6">
             <div className="min-w-0">
               <p className="text-xs font-semibold text-blue-700">{t('catalog.kicker')}</p>
@@ -625,7 +625,7 @@ export const Storefront: React.FC<StorefrontProps> = ({
 
       {/* Section 3: Clean Binance Pay Flow */}
       <section id="binance-flow" className="border-t border-zinc-200/80 bg-white">
-        <div className="mx-auto w-full max-w-[1200px] px-4 sm:px-6 py-10 sm:py-16 space-y-8 sm:space-y-10">
+        <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 py-10 sm:py-16 space-y-8 sm:space-y-10">
           <div className="max-w-xl">
             <p className="text-xs font-semibold text-blue-700">{t('flow.kicker')}</p>
             <h2 className="mt-1 font-display text-2xl sm:text-3xl font-extrabold text-zinc-900">
@@ -658,7 +658,7 @@ export const Storefront: React.FC<StorefrontProps> = ({
 
       {/* Quiet Footer with YouTube & Facebook Buttons */}
       <footer className="border-t border-zinc-200/80 bg-[#F8FAFC] pb-24 sm:pb-10">
-        <div className="mx-auto flex w-full max-w-[1200px] flex-col md:flex-row items-center justify-between gap-4 px-4 sm:px-6 py-7 text-xs text-zinc-500">
+        <div className="mx-auto flex w-full max-w-6xl flex-col md:flex-row items-center justify-between gap-4 px-4 sm:px-6 py-7 text-xs text-zinc-500">
           <div className="flex flex-wrap items-center justify-center gap-3.5 text-center sm:text-start">
             <BrandMark brandName={settings.brandName} size="sm" />
             <span className="hidden sm:inline-block h-6 w-px bg-zinc-200" aria-hidden="true" />

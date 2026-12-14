@@ -6,14 +6,17 @@
 /* Global Reset for Horizontal Scroll Prevention */
 html, body {
   width: 100%;
-  max-width: 100%;
+  max-width: 100vw;
+  overflow-x: hidden !important;
   overflow-x: clip !important;
+  overscroll-behavior-x: none;
   position: relative;
 }
 
 #root {
   width: 100%;
-  max-width: 100%;
+  max-width: 100vw;
+  overflow-x: hidden !important;
   overflow-x: clip !important;
   position: relative;
 }
@@ -21,6 +24,12 @@ html, body {
 /* Prevent all elements from causing horizontal overflow */
 * {
   box-sizing: border-box;
+}
+
+/* Additional safety for all direct children */
+body > *,
+#root > * {
+  max-width: 100vw;
 }
 
 /* Images, videos, and media (layered so Tailwind utilities like h-full always win) */
@@ -102,6 +111,16 @@ button {
   /* Ensure no element extends beyond viewport */
   * {
     max-width: 100vw !important;
+  }
+  
+  /* Extra safety for common overflow culprits */
+  section,
+  div,
+  main,
+  header,
+  footer {
+    max-width: 100vw !important;
+    overflow-x: hidden;
   }
 
   /* Container padding for mobile */
