@@ -199,14 +199,7 @@ button:disabled,
 
 /* Smooth Image Loading */
 img {
-  opacity: 0;
-  animation: fadeInImage 0.4s ease-in forwards;
-}
-
-@keyframes fadeInImage {
-  to {
-    opacity: 1;
-  }
+  opacity: 1;
 }
 
 /* Gradient Text Animation */
@@ -367,12 +360,9 @@ img {
    MOBILE-FIRST RESPONSIVE UTILITIES
    ============================================ */
 
-/* Prevent text from causing overflow */
+/* Prevent text overflow */
 h1, h2, h3, h4, h5, h6, p {
   overflow-wrap: break-word;
-  word-wrap: break-word;
-  word-break: break-word;
-  hyphens: auto;
   max-width: 100%;
 }
 
@@ -435,168 +425,7 @@ h1, h2, h3, h4, h5, h6, p {
    TOUCH-FRIENDLY MOBILE INTERACTIONS
    ============================================ */
 
-/* Minimum touch target size for mobile (44x44px) */
-button,
-a,
-input[type="button"],
-input[type="submit"],
-[role="button"] {
-  min-height: 44px;
-  min-width: 44px;
-}
-
-@media (min-width: 768px) {
-  button,
-  a,
-  input[type="button"],
-  input[type="submit"],
-  [role="button"] {
-    min-height: auto;
-    min-width: auto;
-  }
-}
-
-/* ============================================
-   RESPONSIVE TYPOGRAPHY
-   ============================================ */
-
-/* Fluid typography system */
-.text-fluid-xs {
-  font-size: clamp(0.75rem, 0.7rem + 0.25vw, 0.875rem);
-}
-
-.text-fluid-sm {
-  font-size: clamp(0.875rem, 0.8rem + 0.375vw, 1rem);
-}
-
-.text-fluid-base {
-  font-size: clamp(1rem, 0.9rem + 0.5vw, 1.125rem);
-}
-
-.text-fluid-lg {
-  font-size: clamp(1.125rem, 1rem + 0.625vw, 1.25rem);
-}
-
-.text-fluid-xl {
-  font-size: clamp(1.25rem, 1.1rem + 0.75vw, 1.5rem);
-}
-
-.text-fluid-2xl {
-  font-size: clamp(1.5rem, 1.3rem + 1vw, 2rem);
-}
-
-.text-fluid-3xl {
-  font-size: clamp(1.875rem, 1.5rem + 1.875vw, 2.5rem);
-}
-
-.text-fluid-4xl {
-  font-size: clamp(2.25rem, 1.75rem + 2.5vw, 3.5rem);
-}
-
-.text-fluid-5xl {
-  font-size: clamp(3rem, 2rem + 5vw, 4.5rem);
-}
-
-/* ============================================
-   SAFE AREA SUPPORT (iPhone Notch, etc.)
-   ============================================ */
-
-@supports (padding: max(0px)) {
-  body {
-    padding-left: max(0px, env(safe-area-inset-left));
-    padding-right: max(0px, env(safe-area-inset-right));
-  }
-  
-  .safe-padding-x {
-    padding-left: max(1rem, env(safe-area-inset-left));
-    padding-right: max(1rem, env(safe-area-inset-right));
-  }
-  
-  .safe-padding-bottom {
-    padding-bottom: max(1rem, env(safe-area-inset-bottom));
-  }
-}
-
-/* ============================================
-   ANIMATION UTILITIES
-   ============================================ */
-
-@keyframes fade-in-up {
-  from {
-    opacity: 0;
-    transform: translateY(20px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes slide-down {
-  from {
-    opacity: 0;
-    transform: translateY(-10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes pulse-slow {
-  0%, 100% {
-    opacity: 0.6;
-  }
-  50% {
-    opacity: 0.9;
-  }
-}
-
-@keyframes pulse-slower {
-  0%, 100% {
-    opacity: 0.4;
-  }
-  50% {
-    opacity: 0.7;
-  }
-}
-
-@keyframes spin-very-slow {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.animate-fade-in-up {
-  animation: fade-in-up 0.8s ease-out forwards;
-  opacity: 0;
-}
-
-.animate-slide-down {
-  animation: slide-down 0.6s ease-out forwards;
-  opacity: 0;
-}
-
-.animate-pulse-slow {
-  animation: pulse-slow 4s ease-in-out infinite;
-}
-
-.animate-pulse-slower {
-  animation: pulse-slower 6s ease-in-out infinite;
-}
-
-.animate-spin-very-slow {
-  animation: spin-very-slow 20s linear infinite;
-}
-
-/* ============================================
-   MOBILE-SPECIFIC OPTIMIZATIONS
-   ============================================ */
-
-/* Prevent zoom on input focus (iOS) */
+/* Mobile touch-target reset: keep Tailwind sizing intact */
 @media (max-width: 767px) {
   input[type="text"],
   input[type="email"],
@@ -606,13 +435,6 @@ input[type="submit"],
   textarea,
   select {
     font-size: 16px !important;
-  }
-}
-
-/* Smooth scrolling disabled - no scroll needed */
-@media (max-width: 767px) {
-  html {
-    overflow: hidden !important;
   }
 }
 

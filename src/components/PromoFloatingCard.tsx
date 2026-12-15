@@ -38,7 +38,7 @@ export const PromoFloatingCard: React.FC<PromoFloatingCardProps> = ({
       <div
         className={`fixed bottom-3 sm:bottom-4 ${
           isRtl ? 'right-3 sm:right-4' : 'left-3 sm:left-4'
-        } z-40 max-w-[calc(100vw-6rem)] sm:max-w-[300px]`}
+        } z-40 max-w-[calc(44vw-1rem)] sm:max-w-[300px]`}
       >
         <div className="inline-flex h-10 sm:h-11 max-w-full items-center gap-1 rounded-xl border border-blue-200 bg-white/95 backdrop-blur-md p-1 shadow-lg">
           <button

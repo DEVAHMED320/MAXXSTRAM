@@ -4,6 +4,7 @@ import { useI18n } from '../lib/i18nWrapper';
 import { Analytics } from '../lib/analytics-api';
 import type { PlatformSettings, PlanCategory, SubscriptionPlan, UserProfile } from '../types';
 import { BrandMark } from './BrandMark';
+import { HeroShowcase } from './HeroShowcase';
 import { LanguageSwitcher } from './LanguageSwitcher';
 
 interface StorefrontProps {
@@ -22,14 +23,6 @@ const CATEGORY_TEXT_TONE: Record<PlanCategory, string> = {
   standard: 'text-zinc-500',
 };
 
-const HERO_SLIDES = [
-  { src: '/assets/aistudio/1000010284_2f258f13.jpg', durationMs: 4000, label: 'Maxxstram 4K' },
-  { src: '/assets/hero/hero-sports.jpg', durationMs: 2000, label: 'Live Sports' },
-  { src: '/assets/hero/hero-cinema.jpg', durationMs: 2000, label: '4K Cinema' },
-  { src: '/assets/hero/hero-series.jpg', durationMs: 2000, label: 'Series VOD' },
-  { src: '/assets/hero/hero-kids.jpg', durationMs: 2000, label: 'Kids & Family' },
-];
-
 export const Storefront: React.FC<StorefrontProps> = ({
   plans,
   settings,
@@ -41,16 +34,6 @@ export const Storefront: React.FC<StorefrontProps> = ({
   const { t, translatePlan, isRtl } = useI18n();
   const [filter, setFilter] = useState<'all' | 'top' | 'popular' | 'new' | 'standard'>('all');
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
-  const [heroSlideIdx, setHeroSlideIdx] = useState(0);
-
-  // Auto-flip Hero book slides: 4s for main slide, 2s for complementary slides
-  useEffect(() => {
-    const duration = HERO_SLIDES[heroSlideIdx]?.durationMs ?? 2000;
-    const timer = window.setTimeout(() => {
-      setHeroSlideIdx((prev) => (prev + 1) % HERO_SLIDES.length);
-    }, duration);
-    return () => window.clearTimeout(timer);
-  }, [heroSlideIdx]);
 
   const localizedPlans = useMemo(() => plans.map(translatePlan), [plans, translatePlan]);
 
@@ -106,7 +89,7 @@ export const Storefront: React.FC<StorefrontProps> = ({
   return (
     <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#F8FAFC] text-[#111827]">
       {/* Premium Glassmorphic Header */}
-      <header className="sticky top-0 z-50 w-full border-b border-white/20 bg-white/70 backdrop-blur-xl shadow-sm">
+      <header className="sticky top-0 z-50 w-full border-b border-zinc-200 bg-white shadow-sm">
         <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-2 sm:gap-6 px-3 sm:px-6 py-3 sm:py-3.5">
           <a href="#hero" className="inline-flex items-center shrink-0 transition-all duration-300 hover:opacity-80 hover:scale-105">
             <BrandMark brandName={settings.brandName} />
@@ -153,25 +136,10 @@ export const Storefront: React.FC<StorefrontProps> = ({
         </div>
       </header>
 
-      {/* Section 1: Premium Modern Hero with Animated Background */}
-      <section id="hero" className="relative flex-1 border-b border-zinc-200/80 bg-gradient-to-br from-slate-50 via-blue-50/30 to-indigo-50/40 overflow-hidden flex items-center">
-        {/* Animated Background Elements */}
-        <div className="absolute inset-0 overflow-hidden">
-          <div className="absolute -top-24 -left-24 w-64 h-64 sm:w-80 sm:h-80 lg:w-96 lg:h-96 bg-blue-400/10 rounded-full blur-3xl animate-pulse-slow"></div>
-          <div className="absolute -bottom-24 -right-24 w-64 h-64 sm:w-80 sm:h-80 lg:w-96 lg:h-96 bg-indigo-400/10 rounded-full blur-3xl animate-pulse-slower"></div>
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[min(600px,90vw)] h-[min(600px,90vw)] bg-purple-400/5 rounded-full blur-3xl animate-spin-very-slow"></div>
-        </div>
+      {/* Section 1: Clean Modern Hero */}
+      <section id="hero" className="relative border-b border-zinc-200 bg-gradient-to-b from-white to-blue-50/30 overflow-hidden flex items-center">
 
-        {/* Grid Pattern Overlay */}
-        <div 
-          className="absolute inset-0 opacity-[0.015]"
-          style={{
-            backgroundImage: `linear-gradient(rgba(0,0,0,0.05) 1px, transparent 1px), linear-gradient(90deg, rgba(0,0,0,0.05) 1px, transparent 1px)`,
-            backgroundSize: '60px 60px',
-          }}
-        />
-
-        <div className="relative z-10 mx-auto w-full max-w-7xl px-4 sm:px-6 py-6 sm:py-9 lg:py-11">
+        <div className="relative z-10 mx-auto w-full max-w-7xl px-4 sm:px-6 py-5 sm:py-9 lg:py-11">
           <div className="grid grid-cols-1 lg:grid-cols-12 items-center gap-6 lg:gap-8">
             {/* Hero Content */}
             <div className="lg:col-span-5 text-center lg:text-start space-y-3 sm:space-y-4 min-w-0">
@@ -183,9 +151,9 @@ export const Storefront: React.FC<StorefrontProps> = ({
 
               {/* Main Title */}
               <h1
-                className="font-display font-black bg-gradient-to-br from-zinc-900 via-zinc-800 to-zinc-900 bg-clip-text text-transparent leading-[1.12] break-words"
+                className="font-display font-black text-zinc-900 leading-[1.15] break-words"
                 style={{
-                  fontSize: 'clamp(1.5rem, 3.2vw, 2.75rem)',
+                  fontSize: 'clamp(1.65rem, 4.2vw, 2.75rem)',
                   textWrap: 'balance',
                 }}
               >
@@ -242,181 +210,20 @@ export const Storefront: React.FC<StorefrontProps> = ({
               </div>
             </div>
 
-            {/* Hero Image - Larger, Eye-Catching & Proportional */}
+            {/* Hero Image - Clean & Fast */}
             <div className="lg:col-span-7 w-full max-w-full lg:max-w-none mx-auto min-w-0">
-              <div className="relative">
-                {/* Subtle Ambient Glow Behind Showcase */}
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute -inset-2 rounded-3xl bg-gradient-to-tr from-blue-600/20 via-indigo-500/15 to-purple-600/20 blur-2xl opacity-80"
-                />
-                <div className="relative rounded-2xl border border-blue-200/70 bg-white/95 p-2 shadow-[0_20px_50px_-12px_rgba(37,99,235,0.22)] backdrop-blur-sm">
-                  <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl bg-zinc-950">
-                    {HERO_SLIDES.map((slide, idx) => {
-                      const isActive = idx === heroSlideIdx;
-                      const slideKey = `hero-${idx}`;
-                      return (
-                        <div
-                          key={slide.src}
-                          aria-hidden={!isActive}
-                          className={`absolute inset-0 transition-all duration-700 ease-out ${
-                            isActive
-                              ? 'opacity-100 z-10'
-                              : 'opacity-0 z-0 pointer-events-none'
-                          }`}
-                          style={{
-                            transform: isActive
-                              ? 'perspective(1200px) rotateY(0deg) scale(1)'
-                              : `perspective(1200px) rotateY(${isRtl ? '14deg' : '-14deg'}) scale(0.97)`,
-                            transformOrigin: isRtl ? 'right center' : 'left center',
-                          }}
-                        >
-                          {!brokenImages[slideKey] ? (
-                            <>
-                              <img
-                                src={slide.src}
-                                alt=""
-                                aria-hidden="true"
-                                referrerPolicy="no-referrer"
-                                className="absolute inset-0 h-full w-full object-cover blur-xl scale-110 opacity-45 brightness-75 pointer-events-none select-none"
-                              />
-                              <img
-                                src={slide.src}
-                                alt={`${t('hero.title')} - ${slide.label}`}
-                                referrerPolicy="no-referrer"
-                                onError={() => markImageBroken(slideKey)}
-                                className="relative z-10 h-full w-full object-contain"
-                              />
-                            </>
-                          ) : (
-                            <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-zinc-100 to-zinc-200 p-4 text-center">
-                              <Tv className="h-10 w-10 text-blue-600 mb-2" />
-                              <p className="font-display text-base font-bold text-zinc-900">4K Ultra HD IPTV</p>
-                              <p className="text-xs text-zinc-600 mt-1">{slide.label}</p>
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  {/* Floating Info Bar + Book Page Indicators */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 px-2 pt-2 sm:pt-2.5 text-xs">
-                    <span className="inline-flex items-center gap-1.5 text-zinc-700 font-medium">
-                      <svg className="h-3.5 w-3.5 text-blue-600 shrink-0" fill="currentColor" viewBox="0 0 20 20">
-                        <path d="M2 6a2 2 0 012-2h6a2 2 0 012 2v8a2 2 0 01-2 2H4a2 2 0 01-2-2V6zM14.553 7.106A1 1 0 0014 8v4a1 1 0 00.553.894l2 1A1 1 0 0018 13V7a1 1 0 00-1.447-.894l-2 1z" />
-                      </svg>
-                      {t('hero.captionLeft')}
-                    </span>
-
-                    {/* Subtle Page Flip Indicators */}
-                    <div className="flex items-center gap-1.5" aria-label="Showcase slides">
-                      {HERO_SLIDES.map((slide, idx) => (
-                        <button
-                          key={slide.src}
-                          type="button"
-                          onClick={() => setHeroSlideIdx(idx)}
-                          aria-label={slide.label}
-                          className={`h-1.5 rounded-full transition-all duration-300 ${
-                            idx === heroSlideIdx
-                              ? 'w-5 bg-blue-600'
-                              : 'w-1.5 bg-zinc-300 hover:bg-zinc-400'
-                          }`}
-                        />
-                      ))}
-                    </div>
-
-                    <span className="inline-flex items-center gap-1.5 text-emerald-700 font-medium">
-                      <Check className="h-3.5 w-3.5 shrink-0" />
-                      {t('hero.captionRight')}
-                    </span>
-                  </div>
-                </div>
-              </div>
+              <HeroShowcase
+                title={t('hero.title')}
+                captionLeft={t('hero.captionLeft')}
+                captionRight={t('hero.captionRight')}
+              />
             </div>
           </div>
         </div>
-
-        {/* Custom Animations */}
-        <style>{`
-          @keyframes fade-in-up {
-            from {
-              opacity: 0;
-              transform: translateY(20px);
-            }
-            to {
-              opacity: 1;
-              transform: translateY(0);
-            }
-          }
-
-          @keyframes slide-down {
-            from {
-              opacity: 0;
-              transform: translateY(-10px);
-            }
-            to {
-              opacity: 1;
-              transform: translateY(0);
-            }
-          }
-
-          @keyframes pulse-slow {
-            0%, 100% {
-              opacity: 0.1;
-              transform: scale(1);
-            }
-            50% {
-              opacity: 0.15;
-              transform: scale(1.05);
-            }
-          }
-
-          @keyframes pulse-slower {
-            0%, 100% {
-              opacity: 0.08;
-              transform: scale(1);
-            }
-            50% {
-              opacity: 0.12;
-              transform: scale(1.08);
-            }
-          }
-
-          @keyframes spin-very-slow {
-            from {
-              transform: translate(-50%, -50%) rotate(0deg);
-            }
-            to {
-              transform: translate(-50%, -50%) rotate(360deg);
-            }
-          }
-
-          .animate-fade-in-up {
-            animation: fade-in-up 0.8s ease-out forwards;
-            opacity: 0;
-          }
-
-          .animate-slide-down {
-            animation: slide-down 0.6s ease-out forwards;
-          }
-
-          .animate-pulse-slow {
-            animation: pulse-slow 8s ease-in-out infinite;
-          }
-
-          .animate-pulse-slower {
-            animation: pulse-slower 10s ease-in-out infinite;
-          }
-
-          .animate-spin-very-slow {
-            animation: spin-very-slow 30s linear infinite;
-          }
-        `}</style>
       </section>
 
       {/* Section 2: Simple & Harmonious Subscriptions Catalog */}
-      <section id="catalog" className="bg-[#F8FAFC]">
+      <section id="catalog" className="bg-[#F8FAFC] cv-auto">
         <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 py-10 sm:py-16">
           <div className="mb-8 sm:mb-10 flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-6">
             <div className="min-w-0">
@@ -426,7 +233,7 @@ export const Storefront: React.FC<StorefrontProps> = ({
               </h2>
             </div>
 
-            <div className="w-full md:w-auto flex flex-wrap items-center gap-1 rounded-xl border border-zinc-200/80 bg-white p-1">
+            <div className="w-full md:w-auto flex items-center gap-1 rounded-xl border border-zinc-200/80 bg-white p-1 overflow-x-auto">
               {(
                 [
                   { id: 'all', label: t('catalog.tabAll') },
@@ -443,9 +250,9 @@ export const Storefront: React.FC<StorefrontProps> = ({
                     key={tab.id}
                     type="button"
                     onClick={() => setFilter(tab.id)}
-                    className={`rounded-lg px-3 sm:px-4 py-1.5 sm:py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                    className={`flex-1 md:flex-none rounded-lg px-3 sm:px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 text-center ${
                       filter === tab.id
-                        ? 'bg-blue-700 text-white'
+                        ? 'bg-blue-700 text-white shadow-xs'
                         : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900'
                     }`}
                   >
@@ -468,28 +275,20 @@ export const Storefront: React.FC<StorefrontProps> = ({
                 {topList.map((plan, index) => (
                   <article
                     key={plan.id}
-                    className="relative min-w-0 w-full flex flex-col rounded-2xl border border-zinc-200/90 bg-white p-2.5 transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-sm"
+                    className="relative min-w-0 w-full flex flex-col rounded-2xl border border-zinc-200 bg-white p-2.5 hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-sm"
                   >
                     
                     <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl bg-zinc-950">
                       {!brokenImages[plan.id] ? (
-                        <>
-                          <img
-                            src={plan.imageUrl}
-                            alt=""
-                            aria-hidden="true"
-                            referrerPolicy="no-referrer"
-                            className="absolute inset-0 h-full w-full object-cover blur-xl scale-110 opacity-45 brightness-75 pointer-events-none select-none"
-                          />
-                          <img
-                            src={plan.imageUrl}
-                            alt={plan.title}
-                            referrerPolicy="no-referrer"
-                            onError={() => markImageBroken(plan.id)}
-                            className="relative z-10 h-full w-full object-contain"
-                          />
-                        </>
-                      ) : (
+                        <img
+                          src={plan.imageUrl}
+                          alt={plan.title}
+                          loading="lazy"
+                          decoding="async"
+                          referrerPolicy="no-referrer"
+                          onError={() => markImageBroken(plan.id)}
+                          className="relative z-10 h-full w-full object-contain"
+                        />                      ) : (
                         <div className="flex h-full w-full items-center justify-center bg-zinc-100">
                           <Tv className="h-9 w-9 text-zinc-400" />
                         </div>
@@ -550,28 +349,20 @@ export const Storefront: React.FC<StorefrontProps> = ({
                 {compactList.map((plan, index) => (
                   <article
                     key={plan.id}
-                    className="relative min-w-0 w-full flex flex-col rounded-2xl border border-zinc-200/90 bg-white p-2 transition-all duration-200 hover:-translate-y-0.5 hover:border-zinc-300 hover:shadow-sm"
+                    className="relative min-w-0 w-full flex flex-col rounded-2xl border border-zinc-200 bg-white p-2 hover:-translate-y-0.5 hover:border-zinc-300 hover:shadow-sm"
                   >
                     
                     <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl bg-zinc-950">
                       {!brokenImages[plan.id] ? (
-                        <>
-                          <img
-                            src={plan.imageUrl}
-                            alt=""
-                            aria-hidden="true"
-                            referrerPolicy="no-referrer"
-                            className="absolute inset-0 h-full w-full object-cover blur-xl scale-110 opacity-45 brightness-75 pointer-events-none select-none"
-                          />
-                          <img
-                            src={plan.imageUrl}
-                            alt={plan.title}
-                            referrerPolicy="no-referrer"
-                            onError={() => markImageBroken(plan.id)}
-                            className="relative z-10 h-full w-full object-contain"
-                          />
-                        </>
-                      ) : (
+                        <img
+                          src={plan.imageUrl}
+                          alt={plan.title}
+                          loading="lazy"
+                          decoding="async"
+                          referrerPolicy="no-referrer"
+                          onError={() => markImageBroken(plan.id)}
+                          className="relative z-10 h-full w-full object-contain"
+                        />                      ) : (
                         <div className="flex h-full w-full items-center justify-center bg-zinc-100">
                           <Tv className="h-7 w-7 text-zinc-400" />
                         </div>
@@ -624,7 +415,7 @@ export const Storefront: React.FC<StorefrontProps> = ({
       </section>
 
       {/* Section 3: Clean Binance Pay Flow */}
-      <section id="binance-flow" className="border-t border-zinc-200/80 bg-white">
+      <section id="binance-flow" className="border-t border-zinc-200/80 bg-white cv-auto">
         <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 py-10 sm:py-16 space-y-8 sm:space-y-10">
           <div className="max-w-xl">
             <p className="text-xs font-semibold text-blue-700">{t('flow.kicker')}</p>
