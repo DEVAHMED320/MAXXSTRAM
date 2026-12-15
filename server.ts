@@ -3567,6 +3567,7 @@ ${JSON.stringify(payloadForTranslation)}`;
 
   // Client orders (requires authentication - NO account creation here!)
   app.post('/api/orders', async (req, res) => {
+    await syncStoreFromMongoIfNeeded();
     const planId = typeof req.body?.planId === 'string' ? req.body.planId : '';
     const binanceTxId = typeof req.body?.binanceTxId === 'string' ? req.body.binanceTxId.trim() : '';
     const paymentProofDataUrl =
@@ -3678,7 +3679,7 @@ ${JSON.stringify(payloadForTranslation)}`;
     };
 
     store.orders.unshift(newOrder);
-    saveStore();
+    await flushStoreAndClearCache(false);
 
     console.log('✅ [ORDER] New order created:', { 
       orderId: newOrder.id,
@@ -3694,12 +3695,14 @@ ${JSON.stringify(payloadForTranslation)}`;
     });
   });
 
-  app.get('/api/orders/my', requireAuth, (req, res) => {
+  app.get('/api/orders/my', requireAuth, async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     const authUser = (req as AuthRequest).user;
     if (!authUser) {
       res.status(401).json({ error: 'Authentication required.' });
       return;
     }
+    await syncStoreFromMongoIfNeeded();
     const myOrders = store.orders
       .filter((o) => o.userId === authUser.id)
       .map(enrichClientOrder);
@@ -3707,12 +3710,13 @@ ${JSON.stringify(payloadForTranslation)}`;
   });
 
   // Unlock credentials with password verification
-  app.post('/api/orders/:id/unlock-credentials', requireAuth, (req, res) => {
+  app.post('/api/orders/:id/unlock-credentials', requireAuth, async (req, res) => {
     const authUser = (req as AuthRequest).user;
     if (!authUser) {
       res.status(401).json({ error: 'Authentication required.' });
       return;
     }
+    await syncStoreFromMongoIfNeeded();
     const orderId = req.params.id;
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
 
@@ -3732,7 +3736,7 @@ ${JSON.stringify(payloadForTranslation)}`;
     order.credentialsUnlocked = true;
     order.lastCredentialsView = new Date().toISOString();
     store.orders[orderIdx] = order;
-    saveStore();
+    await flushStoreAndClearCache(false);
 
     res.json({ order: enrichClientOrder(order), unlocked: true });
   });
@@ -4086,11 +4090,14 @@ ${JSON.stringify(payloadForTranslation)}`;
     res.json({ success: true });
   });
 
-  app.get('/api/admin/orders', requireAdmin, (_req, res) => {
+  app.get('/api/admin/orders', requireAdmin, async (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    await syncStoreFromMongoIfNeeded();
     res.json({ orders: store.orders.map(enrichClientOrder) });
   });
 
   app.patch('/api/admin/orders/:id/verify', requireAdmin, async (req, res) => {
+    await syncStoreFromMongoIfNeeded();
     const orderIdx = store.orders.findIndex((o) => o.id === req.params.id);
     if (orderIdx === -1) {
       res.status(404).json({ error: 'Order not found.' });
@@ -4114,7 +4121,7 @@ ${JSON.stringify(payloadForTranslation)}`;
           : 'Could not verify payment screenshot. Please review your TxID or contact support.';
       order.verifiedAt = now.toISOString();
       store.orders[orderIdx] = order;
-      saveStore();
+      await flushStoreAndClearCache(false);
       res.json({ order: enrichClientOrder(order) });
       return;
     }
@@ -4216,7 +4223,7 @@ ${JSON.stringify(payloadForTranslation)}`;
     }
 
     store.orders[orderIdx] = order;
-    saveStore();
+    await flushStoreAndClearCache(false);
 
     // Record permanently in RevenueLedger (never deleted)
     await recordPermanentRevenue({
