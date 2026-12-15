@@ -2093,7 +2093,8 @@ ${JSON.stringify(payloadForTranslation)}`;
   });
 
   // Promo code validation for checkout
-  app.post('/api/promos/validate', (req, res) => {
+  app.post('/api/promos/validate', async (req, res) => {
+    await syncStoreFromMongoIfNeeded();
     const rawCode = typeof req.body?.code === 'string' ? req.body.code.trim().toUpperCase() : '';
     const planId = typeof req.body?.planId === 'string' ? req.body.planId : '';
     const rawQty = Number(req.body?.quantity);
@@ -4260,11 +4261,14 @@ ${JSON.stringify(payloadForTranslation)}`;
   });
 
   // Admin Promo Codes CRUD
-  app.get('/api/admin/promos', requireAdmin, (_req, res) => {
+  app.get('/api/admin/promos', requireAdmin, async (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    await syncStoreFromMongoIfNeeded();
     res.json({ promos: store.promoCodes });
   });
 
-  app.post('/api/admin/promos', requireAdmin, (req, res) => {
+  app.post('/api/admin/promos', requireAdmin, async (req, res) => {
+    await syncStoreFromMongoIfNeeded();
     const rawCode = typeof req.body?.code === 'string' ? req.body.code.trim().toUpperCase() : '';
     const cleanedCode = rawCode.replace(/[^A-Z0-9_-]/g, '');
     const discountPercent = Math.round(Number(req.body?.discountPercent));
@@ -4294,11 +4298,19 @@ ${JSON.stringify(payloadForTranslation)}`;
       createdAt: new Date().toISOString(),
     };
     store.promoCodes.unshift(promo);
-    saveStore();
+    try {
+      await connectDB();
+      const { PromoCode: PromoModel } = await import('./src/lib/models.ts');
+      await PromoModel.findOneAndUpdate({ id: promo.id }, promo, { upsert: true, new: true });
+    } catch {
+      // Non-fatal
+    }
+    await flushStoreAndClearCache(false);
     res.status(201).json({ promo });
   });
 
-  app.patch('/api/admin/promos/:id', requireAdmin, (req, res) => {
+  app.patch('/api/admin/promos/:id', requireAdmin, async (req, res) => {
+    await syncStoreFromMongoIfNeeded();
     const idx = store.promoCodes.findIndex((p) => p.id === req.params.id);
     if (idx === -1) {
       res.status(404).json({ error: 'Promo code not found.' });
@@ -4319,11 +4331,19 @@ ${JSON.stringify(payloadForTranslation)}`;
       discountPercent: nextPercent,
     };
     store.promoCodes[idx] = updated;
-    saveStore();
+    try {
+      await connectDB();
+      const { PromoCode: PromoModel } = await import('./src/lib/models.ts');
+      await PromoModel.findOneAndUpdate({ id: updated.id }, updated, { upsert: true, new: true });
+    } catch {
+      // Non-fatal
+    }
+    await flushStoreAndClearCache(false);
     res.json({ promo: updated });
   });
 
   app.delete('/api/admin/promos/:id', requireAdmin, async (req, res) => {
+    await syncStoreFromMongoIfNeeded();
     const before = store.promoCodes.length;
     store.promoCodes = store.promoCodes.filter((p) => p.id !== req.params.id);
     if (store.promoCodes.length === before) {
@@ -4381,11 +4401,14 @@ ${JSON.stringify(payloadForTranslation)}`;
     res.json({ success: true });
   });
 
-  app.get('/api/admin/settings', requireAdmin, (_req, res) => {
+  app.get('/api/admin/settings', requireAdmin, async (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    await syncStoreFromMongoIfNeeded();
     res.json({ settings: store.settings });
   });
 
   app.put('/api/admin/settings', requireAdmin, async (req, res) => {
+    await syncStoreFromMongoIfNeeded();
     const s = store.settings;
     const incomingHeroMediaUrl =
       typeof req.body?.heroMediaUrl === 'string'
