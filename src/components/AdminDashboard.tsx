@@ -1870,7 +1870,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   key={url}
                                   src={url}
                                   alt="Hero preview"
-                                  className="h-full w-full object-contain block"
+                                  className="h-full w-full object-cover block contrast-[1.04] saturate-[1.06]"
                                 />
                               );
                             }
@@ -1882,7 +1882,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 loop
                                 muted
                                 playsInline
-                                className="h-full w-full object-contain block"
+                                className="h-full w-full object-cover block contrast-[1.04] saturate-[1.06]"
                               />
                             );
                           })()}

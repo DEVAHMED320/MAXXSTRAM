@@ -56,7 +56,7 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = memo(({
               decoding="async"
               fetchPriority="high"
               onError={() => setMediaError(true)}
-              className="h-full w-full object-contain block"
+              className="h-full w-full object-cover block contrast-[1.04] saturate-[1.06] transform-gpu"
             />
           ) : (
             <video
@@ -70,7 +70,7 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = memo(({
               preload="auto"
               disablePictureInPicture
               onError={() => setMediaError(true)}
-              className="h-full w-full object-contain block"
+              className="h-full w-full object-cover block contrast-[1.04] saturate-[1.06] transform-gpu"
             />
           )
         ) : (
