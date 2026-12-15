@@ -495,6 +495,12 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
+  deleteAdminOrder: (id: string, securityCode: string) =>
+    request<{ success: boolean }>(`/api/admin/orders/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      body: JSON.stringify({ securityCode }),
+    }),
+
   getAdminPromos: () => request<{ promos: PromoCode[] }>('/api/admin/promos'),
 
   createAdminPromo: (payload: { code: string; discountPercent: number; active: boolean }) =>

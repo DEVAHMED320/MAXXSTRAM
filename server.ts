@@ -4261,6 +4261,43 @@ ${JSON.stringify(payloadForTranslation)}`;
     res.json({ order: enrichClientOrder(order) });
   });
 
+  app.delete('/api/admin/orders/:id', requireAdmin, async (req, res) => {
+    const securityCode =
+      typeof req.body?.securityCode === 'string' ? req.body.securityCode.trim() : '';
+    if (securityCode !== '20388542') {
+      res.status(403).json({ error: 'Invalid security code. Deletion denied.' });
+      return;
+    }
+
+    await syncStoreFromMongoIfNeeded();
+    const orderId = req.params.id;
+    const before = store.orders.length;
+    store.orders = store.orders.filter((o) => o.id !== orderId);
+    if (store.orders.length === before) {
+      res.status(404).json({ error: 'Order not found.' });
+      return;
+    }
+
+    if (Array.isArray(store.revenueLedger)) {
+      store.revenueLedger = store.revenueLedger.filter((r) => r.orderId !== orderId);
+    }
+
+    try {
+      await connectDB();
+      const { Order, PendingSubscription, RevenueLedger } = await import('./src/lib/models.ts');
+      await Promise.all([
+        Order.deleteOne({ id: orderId }),
+        PendingSubscription.deleteOne({ id: orderId }),
+        RevenueLedger.deleteOne({ orderId }),
+      ]);
+    } catch {
+      // Non-fatal if MongoDB collections are unavailable
+    }
+
+    await flushStoreAndClearCache(true);
+    res.json({ success: true });
+  });
+
   // Admin Promo Codes CRUD
   app.get('/api/admin/promos', requireAdmin, async (_req, res) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');

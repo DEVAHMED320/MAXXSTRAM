@@ -133,6 +133,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [verifyGuide, setVerifyGuide] = useState('');
   const [verifyWelcomeMsg, setVerifyWelcomeMsg] = useState('');
   const [verifying, setVerifying] = useState(false);
+  const [deleteOrderTarget, setDeleteOrderTarget] = useState<ClientOrderView | null>(null);
+  const [deleteOrderCode, setDeleteOrderCode] = useState('');
+  const [deleteOrderError, setDeleteOrderError] = useState('');
+  const [deletingOrder, setDeletingOrder] = useState(false);
 
   // Plan Editor Modal State
   const [planModalOpen, setPlanModalOpen] = useState(false);
@@ -503,6 +507,39 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       setBannerError(err instanceof Error ? err.message : 'Unable to update order status.');
     } finally {
       setVerifying(false);
+    }
+  };
+
+  const openDeleteOrderModal = (order: ClientOrderView) => {
+    setDeleteOrderTarget(order);
+    setDeleteOrderCode('');
+    setDeleteOrderError('');
+  };
+
+  const handleConfirmDeleteOrder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!deleteOrderTarget) return;
+    const code = deleteOrderCode.trim();
+    if (!code) {
+      setDeleteOrderError('Veuillez saisir le code de sécurité.');
+      return;
+    }
+    setDeletingOrder(true);
+    setDeleteOrderError('');
+    try {
+      await api.deleteAdminOrder(deleteOrderTarget.id, code);
+      setOrders((prev) => prev.filter((o) => o.id !== deleteOrderTarget.id));
+      if (selectedOrder?.id === deleteOrderTarget.id) {
+        setSelectedOrder(null);
+      }
+      setDeleteOrderTarget(null);
+      setDeleteOrderCode('');
+      onDataUpdated();
+      notifySuccess(`Commande ${deleteOrderTarget.orderNumber} supprimée de la base de données.`);
+    } catch (err) {
+      setDeleteOrderError(err instanceof Error ? err.message : 'Code de sécurité incorrect.');
+    } finally {
+      setDeletingOrder(false);
     }
   };
 
@@ -1341,18 +1378,29 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   )}
                                 </td>
                                 <td className="px-4 py-3 text-end whitespace-nowrap">
-                                  <button
-                                    type="button"
-                                    onClick={() => openOrderModal(order)}
-                                    className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-blue-700 px-3 text-xs font-semibold text-white hover:bg-blue-800 transition-colors"
-                                  >
-                                    <Eye className="h-3.5 w-3.5" />
-                                    <span>
-                                      {order.status === 'pending'
-                                        ? t('admin.inspectActivate')
-                                        : t('admin.details')}
-                                    </span>
-                                  </button>
+                                  <div className="inline-flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => openOrderModal(order)}
+                                      className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-blue-700 px-3 text-xs font-semibold text-white hover:bg-blue-800 transition-colors"
+                                    >
+                                      <Eye className="h-3.5 w-3.5" />
+                                      <span>
+                                        {order.status === 'pending'
+                                          ? t('admin.inspectActivate')
+                                          : t('admin.details')}
+                                      </span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => openDeleteOrderModal(order)}
+                                      aria-label="Supprimer la commande"
+                                      title="Supprimer la commande"
+                                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 text-zinc-600 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 transition-colors"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </button>
+                                  </div>
                                 </td>
                               </tr>
                             ))}
@@ -2679,6 +2727,78 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   className="inline-flex h-10 items-center justify-center rounded-xl bg-blue-700 px-6 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
                 >
                   {savingPlan ? t('admin.saving') : t('admin.savePlan')}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {deleteOrderTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/50 p-4 overflow-y-auto"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-zinc-200 bg-white shadow-2xl overflow-hidden my-auto">
+            <div className="flex items-center justify-between border-b border-zinc-200 bg-zinc-50 px-5 py-3.5">
+              <h3 className="font-display text-sm font-bold text-zinc-900">
+                Supprimer la commande {deleteOrderTarget.orderNumber}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setDeleteOrderTarget(null)}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-200"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form onSubmit={handleConfirmDeleteOrder} className="p-5 space-y-4">
+              <p className="text-xs text-zinc-600 leading-relaxed">
+                Cette action supprimera définitivement la commande{' '}
+                <span className="font-mono font-bold text-zinc-900">
+                  {deleteOrderTarget.orderNumber}
+                </span>{' '}
+                ({deleteOrderTarget.planTitle} · ${deleteOrderTarget.amountUsdt}) ainsi que son cache de la base de données.
+              </p>
+
+              {deleteOrderError && (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800">
+                  {deleteOrderError}
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                  Code de sécurité requis <span className="text-rose-600">*</span>
+                </label>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  autoFocus
+                  required
+                  value={deleteOrderCode}
+                  onChange={(e) => setDeleteOrderCode(e.target.value)}
+                  placeholder="Entrez le code de sécurité"
+                  className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm font-mono text-zinc-900 focus:border-rose-600 focus:outline-none"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-zinc-100">
+                <button
+                  type="button"
+                  onClick={() => setDeleteOrderTarget(null)}
+                  className="inline-flex h-9 items-center justify-center rounded-xl border border-zinc-300 px-4 text-xs font-semibold text-zinc-700 hover:bg-zinc-100"
+                >
+                  {t('admin.cancel')}
+                </button>
+                <button
+                  type="submit"
+                  disabled={deletingOrder}
+                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-4 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>{deletingOrder ? 'Suppression...' : 'Supprimer définitivement'}</span>
                 </button>
               </div>
             </form>
