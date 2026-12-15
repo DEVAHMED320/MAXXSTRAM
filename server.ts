@@ -3432,6 +3432,7 @@ ${JSON.stringify(payloadForTranslation)}`;
           return;
         }
 
+        const prevEmail = admin.email;
         // Check if email is already taken
         if (email && email !== admin.email) {
           const emailTaken = await AdminAccount.findOne({ email, id: { $ne: admin.id } });
@@ -3474,12 +3475,12 @@ ${JSON.stringify(payloadForTranslation)}`;
             passwordHash: admin.passwordHash,
             passwordSalt: admin.passwordSalt,
           };
-          saveStore();
+          await flushStoreAndClearCache(false);
         }
 
         // Issue new token if email or password changed
         let newToken: string | undefined;
-        if ((email && email !== admin.email) || newPassword) {
+        if ((email && email !== prevEmail) || newPassword) {
           newToken = signAdminToken(admin.id);
         }
 

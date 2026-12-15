@@ -106,6 +106,12 @@ export default function App() {
     }
   }, [loadBootstrap]);
 
+  useEffect(() => {
+    if (settings.brandName) {
+      document.title = `IPTV 4K Annual Plans | ${settings.brandName}`;
+    }
+  }, [settings.brandName]);
+
   // Track page view changes
   useEffect(() => {
     Analytics.pageView();
@@ -215,6 +221,7 @@ export default function App() {
               setView('storefront');
             }}
             onDataUpdated={loadBootstrap}
+            onAdminUpdated={(updated) => setAdminUser(updated)}
             onLogout={handleAdminLogout}
           />
         </Suspense>

@@ -480,7 +480,13 @@ export const Storefront: React.FC<StorefrontProps> = ({
           <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-5">
             <div className="flex items-center gap-2">
               <a
-                href={settings.youtubeUrl || 'https://www.youtube.com'}
+                href={
+                  settings.youtubeUrl
+                    ? /^https?:\/\//i.test(settings.youtubeUrl)
+                      ? settings.youtubeUrl
+                      : `https://${settings.youtubeUrl}`
+                    : 'https://www.youtube.com'
+                }
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3.5 text-xs font-semibold text-zinc-800 hover:border-red-300 hover:bg-red-50/50 hover:text-red-600 transition-colors whitespace-nowrap"
@@ -496,7 +502,13 @@ export const Storefront: React.FC<StorefrontProps> = ({
               </a>
 
               <a
-                href={settings.facebookUrl || 'https://www.facebook.com'}
+                href={
+                  settings.facebookUrl
+                    ? /^https?:\/\//i.test(settings.facebookUrl)
+                      ? settings.facebookUrl
+                      : `https://${settings.facebookUrl}`
+                    : 'https://www.facebook.com'
+                }
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3.5 text-xs font-semibold text-zinc-800 hover:border-blue-300 hover:bg-blue-50/50 hover:text-blue-700 transition-colors whitespace-nowrap"
@@ -512,7 +524,15 @@ export const Storefront: React.FC<StorefrontProps> = ({
               </a>
             </div>
 
-            <div className="flex items-center gap-5">
+            <div className="flex items-center gap-4">
+              {settings.supportEmail && (
+                <a
+                  href={`mailto:${settings.supportEmail}`}
+                  className="font-mono text-zinc-600 hover:text-blue-700 transition-colors"
+                >
+                  {settings.supportEmail}
+                </a>
+              )}
               <button
                 type="button"
                 onClick={onOpenAdmin}

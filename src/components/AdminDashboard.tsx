@@ -51,6 +51,7 @@ interface AdminDashboardProps {
   user: UserProfile;
   onBackToStore: () => void;
   onDataUpdated: () => void;
+  onAdminUpdated?: (updated: UserProfile) => void;
   onLogout: () => void;
 }
 
@@ -60,6 +61,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   user,
   onBackToStore,
   onDataUpdated,
+  onAdminUpdated,
   onLogout,
 }) => {
   const { t, isRtl, translatePlan } = useI18n();
@@ -637,43 +639,99 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   // Settings handlers
   const handleQrUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setBannerError('Please upload a valid image file for QR.');
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      setBannerError('QR image size must be less than 2MB.');
+      return;
+    }
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       if (typeof reader.result === 'string') {
-        setSettingsForm((prev) => ({ ...prev, binanceQrImageUrl: reader.result as string }));
+        const nextForm: PlatformSettings = {
+          ...settingsForm,
+          binanceQrImageUrl: reader.result,
+        };
+        setSettingsForm(nextForm);
+        setSavingSettings(true);
+        setBannerError('');
+        try {
+          const res = await api.updateAdminSettings(nextForm);
+          setSettingsForm(res.settings);
+          onDataUpdated();
+          notifySuccess('Custom QR code uploaded and saved.');
+        } catch (err) {
+          setBannerError(err instanceof Error ? err.message : 'Unable to save QR code.');
+        } finally {
+          setSavingSettings(false);
+        }
       }
     };
     reader.readAsDataURL(file);
   };
 
+  const handleResetQr = async () => {
+    const nextForm: PlatformSettings = {
+      ...settingsForm,
+      binanceQrImageUrl: '/assets/aistudio/1000010285_aef5f1b1.jpg',
+    };
+    setSettingsForm(nextForm);
+    setSavingSettings(true);
+    setBannerError('');
+    try {
+      const res = await api.updateAdminSettings(nextForm);
+      setSettingsForm(res.settings);
+      onDataUpdated();
+      notifySuccess('Default QR code restored.');
+    } catch (err) {
+      setBannerError(err instanceof Error ? err.message : 'Unable to reset QR code.');
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
   const handleHeroMediaUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     const maxBytes = 3 * 1024 * 1024; // 3 MB max for base64 DB upload (Vercel 4.5 MB body limit)
     if (file.size > maxBytes) {
       setBannerError(
         'File exceeds 3 MB direct upload limit. For large 4K videos, paste a direct MP4/GIF URL instead.',
       );
-      e.target.value = '';
       return;
     }
     const isGif = file.type === 'image/gif' || file.name.toLowerCase().endsWith('.gif');
     const isImage = !isGif && file.type.startsWith('image/');
     const mediaType: 'video' | 'gif' | 'image' = isGif ? 'gif' : isImage ? 'image' : 'video';
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       if (typeof reader.result === 'string') {
-        setBannerError('');
-        setSettingsForm((prev) => ({
-          ...prev,
-          heroMediaUrl: reader.result as string,
+        const nextForm: PlatformSettings = {
+          ...settingsForm,
+          heroMediaUrl: reader.result,
           heroMediaType: mediaType,
-        }));
+        };
+        setSettingsForm(nextForm);
+        setSavingSettings(true);
+        setBannerError('');
+        try {
+          const res = await api.updateAdminSettings(nextForm);
+          setSettingsForm(res.settings);
+          onDataUpdated();
+          notifySuccess('Hero media uploaded and saved.');
+        } catch (err) {
+          setBannerError(err instanceof Error ? err.message : 'Unable to save hero media.');
+        } finally {
+          setSavingSettings(false);
+        }
       }
     };
     reader.readAsDataURL(file);
-    e.target.value = '';
   };
 
   const handleResetHeroMedia = async () => {
@@ -735,6 +793,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       // Update token if provided
       if (res.token) {
         setAdminToken(res.token);
+      }
+      if (res.user) {
+        setAccountName(res.user.name);
+        setAccountEmail(res.user.email);
+        onAdminUpdated?.(res.user);
       }
       
       // Clear password fields
@@ -1877,13 +1940,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           {settingsForm.binanceQrImageUrl !== '/assets/aistudio/1000010285_aef5f1b1.jpg' && (
                             <button
                               type="button"
-                              onClick={() =>
-                                setSettingsForm((p) => ({
-                                  ...p,
-                                  binanceQrImageUrl: '/assets/aistudio/1000010285_aef5f1b1.jpg',
-                                }))
-                              }
-                              className="inline-flex h-9 items-center rounded-lg border border-zinc-300 bg-white px-3 text-xs font-semibold text-rose-700 hover:bg-rose-50"
+                              onClick={handleResetQr}
+                              disabled={savingSettings}
+                              className="inline-flex h-9 items-center rounded-lg border border-zinc-300 bg-white px-3 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
                             >
                               {t('admin.useGeneratedQr')}
                             </button>
