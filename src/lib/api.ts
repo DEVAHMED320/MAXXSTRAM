@@ -53,7 +53,7 @@ async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
     'Content-Type': 'application/json',
     ...(options.headers as Record<string, string> | undefined),
   };
-  if (token) {
+  if (token && !headers.Authorization) {
     headers.Authorization = `Bearer ${token}`;
   }
 
@@ -371,25 +371,29 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
-  createOrder: (payload: {
-    planId: string;
-    quantity?: number;
-    promoCode?: string;
-    binanceTxId: string;
-    paymentProofDataUrl: string;
-    customerNote: string;
-    isRenewal?: boolean;
-    parentOrderId?: string;
-    account?: {
-      mode: 'register' | 'login';
-      name?: string;
-      phone?: string;
-      email: string;
-      password: string;
-    };
-  }) =>
+  createOrder: (
+    payload: {
+      planId: string;
+      quantity?: number;
+      promoCode?: string;
+      binanceTxId: string;
+      paymentProofDataUrl: string;
+      customerNote: string;
+      isRenewal?: boolean;
+      parentOrderId?: string;
+      account?: {
+        mode: 'register' | 'login';
+        name?: string;
+        phone?: string;
+        email: string;
+        password: string;
+      };
+    },
+    authTokenOverride?: string,
+  ) =>
     request<{ order: ClientOrderView; user?: UserProfile; token?: string }>('/api/orders', {
       method: 'POST',
+      headers: authTokenOverride ? { Authorization: `Bearer ${authTokenOverride}` } : undefined,
       body: JSON.stringify(payload),
     }),
 

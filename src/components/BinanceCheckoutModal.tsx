@@ -112,6 +112,10 @@ export const BinanceCheckoutModal: React.FC<BinanceCheckoutModalProps> = ({
   const [proofDataUrl, setProofDataUrl] = useState('');
   const [proofFileName, setProofFileName] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [testClientSession, setTestClientSession] = useState<{
+    token: string;
+    account: UserProfile;
+  } | null>(null);
   const [createdOrder, setCreatedOrder] = useState<ClientOrderView | null>(null);
   const [error, setError] = useState('');
 
@@ -175,18 +179,21 @@ export const BinanceCheckoutModal: React.FC<BinanceCheckoutModalProps> = ({
     }
   };
 
-  const submitOrderRequest = async () => {
-    const res = await api.createOrder({
-      planId: plan.id,
-      quantity,
-      promoCode: appliedPromo?.code,
-      binanceTxId,
-      paymentProofDataUrl: proofDataUrl,
-      customerNote,
-      isRenewal,
-      parentOrderId,
-    });
-    if (res.token && res.user) {
+  const submitOrderRequest = async (authTokenOverride?: string) => {
+    const res = await api.createOrder(
+      {
+        planId: plan.id,
+        quantity,
+        promoCode: appliedPromo?.code,
+        binanceTxId,
+        paymentProofDataUrl: proofDataUrl,
+        customerNote,
+        isRenewal,
+        parentOrderId,
+      },
+      authTokenOverride,
+    );
+    if (!authTokenOverride && res.token && res.user) {
       setAuthToken(res.token);
       onUserAuthenticated(res.user);
     }
@@ -228,26 +235,32 @@ export const BinanceCheckoutModal: React.FC<BinanceCheckoutModalProps> = ({
     }
     setError('');
     setSubmitting(true);
+    const isAdminTesting = user?.role === 'admin';
     try {
+      let authRes: { token: string; account: UserProfile };
       if (authMode === 'register') {
-        const authRes = await api.clientRegister({
+        authRes = await api.clientRegister({
           name: name.trim(),
           email: email.trim(),
           phone: phone.trim() || undefined,
           password,
         });
-        setAuthToken(authRes.token);
-        onUserAuthenticated(authRes.account);
       } else {
-        const authRes = await api.clientLogin({
+        authRes = await api.clientLogin({
           email: email.trim(),
           password,
         });
-        setAuthToken(authRes.token);
-        onUserAuthenticated(authRes.account);
       }
 
-      await submitOrderRequest();
+      if (isAdminTesting) {
+        // Keep Admin token in localStorage intact so open Admin tabs do not get 403
+        setTestClientSession({ token: authRes.token, account: authRes.account });
+        await submitOrderRequest(authRes.token);
+      } else {
+        setAuthToken(authRes.token);
+        onUserAuthenticated(authRes.account);
+        await submitOrderRequest();
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to submit order.');
     } finally {
@@ -836,7 +849,13 @@ export const BinanceCheckoutModal: React.FC<BinanceCheckoutModalProps> = ({
               <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
                 <button
                   type="button"
-                  onClick={onGoToAccount}
+                  onClick={() => {
+                    if (testClientSession) {
+                      setAuthToken(testClientSession.token);
+                      onUserAuthenticated(testClientSession.account);
+                    }
+                    onGoToAccount();
+                  }}
                   className="w-full sm:w-auto inline-flex h-11 items-center justify-center rounded-xl bg-blue-700 px-6 text-sm font-semibold text-white hover:bg-blue-800 transition-colors whitespace-nowrap"
                 >
                   {t('checkout.goToAccount')}
