@@ -88,10 +88,10 @@ export const Storefront: React.FC<StorefrontProps> = ({
 
   return (
     <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#F8FAFC] text-[#111827]">
-      {/* Premium Glassmorphic Header */}
-      <header className="sticky top-0 z-50 w-full border-b border-zinc-200 bg-white shadow-sm">
-        <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-2 sm:gap-6 px-3 sm:px-6 py-3 sm:py-3.5">
-          <a href="#hero" className="inline-flex items-center shrink-0 transition-all duration-300 hover:opacity-80 hover:scale-105">
+      {/* Clean Sticky Header */}
+      <header className="sticky top-0 z-50 w-full border-b border-zinc-200 bg-white/95 backdrop-blur-sm shadow-sm">
+        <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-2 sm:gap-6 px-3 sm:px-6 py-2 sm:py-3">
+          <a href="#hero" className="inline-flex items-center shrink-0 transition-opacity duration-200 hover:opacity-85">
             <BrandMark brandName={settings.brandName} />
           </a>
 
@@ -119,21 +119,34 @@ export const Storefront: React.FC<StorefrontProps> = ({
             </a>
           </nav>
 
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0 min-w-0">
+          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0 min-w-0">
             <LanguageSwitcher />
-            {/* Account button - Always visible for everyone */}
             <button
               type="button"
               onClick={onOpenAccount}
-              className="inline-flex h-9 sm:h-10 items-center gap-1.5 sm:gap-2 rounded-lg sm:rounded-xl bg-blue-600 px-3 sm:px-4 text-xs sm:text-sm font-semibold text-white shadow-sm hover:bg-blue-700 transition-colors whitespace-nowrap"
+              aria-label={t('nav.account')}
+              className="inline-flex h-9 sm:h-10 items-center justify-center gap-1.5 sm:gap-2 rounded-xl bg-blue-600 px-2.5 sm:px-4 text-xs sm:text-sm font-semibold text-white shadow-sm hover:bg-blue-700 transition-colors whitespace-nowrap"
             >
-              <svg className="h-3.5 w-3.5 sm:h-4 sm:w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
               </svg>
               <span className="hidden sm:inline">{t('nav.account')}</span>
             </button>
           </div>
         </div>
+
+        {/* Mobile Quick Navigation Strip */}
+        <nav className="flex md:hidden items-center justify-around border-t border-zinc-100 bg-zinc-50/90 px-2 py-1.5 text-[11px] font-semibold text-zinc-600">
+          <a href="#hero" className="rounded-lg px-2.5 py-1 hover:bg-white hover:text-blue-700 transition-colors whitespace-nowrap">
+            {t('nav.home')}
+          </a>
+          <a href="#catalog" className="rounded-lg px-2.5 py-1 hover:bg-white hover:text-blue-700 transition-colors whitespace-nowrap">
+            {t('nav.subscriptions')}
+          </a>
+          <a href="#binance-flow" className="rounded-lg px-2.5 py-1 hover:bg-white hover:text-blue-700 transition-colors whitespace-nowrap">
+            {t('nav.payment')}
+          </a>
+        </nav>
       </header>
 
       {/* Section 1: Clean Modern Hero */}
