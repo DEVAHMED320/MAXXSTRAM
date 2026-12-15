@@ -2,7 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { FloatingSupportBar } from './components/FloatingSupportBar';
 import { PromoFloatingCard } from './components/PromoFloatingCard';
 import { Storefront } from './components/Storefront';
-import { api, getAuthToken, setAuthToken } from './lib/api';
+import { api, getAdminToken, getAuthToken, setAdminToken, setAuthToken } from './lib/api';
 
 const AdminDashboard = lazy(() =>
   import('./components/AdminDashboard').then((m) => ({ default: m.AdminDashboard })),
@@ -51,6 +51,7 @@ export default function App() {
   const [settings, setSettings] = useState<PlatformSettings>(DEFAULT_SETTINGS);
   const [activePromos, setActivePromos] = useState<PublicPromoInfo[]>([]);
   const [user, setUser] = useState<UserProfile | null>(null);
+  const [adminUser, setAdminUser] = useState<UserProfile | null>(null);
 
   const [checkoutTarget, setCheckoutTarget] = useState<{
     plan: SubscriptionPlan;
@@ -79,10 +80,28 @@ export default function App() {
     loadBootstrap();
     api.trackVisit().catch(() => {});
 
-    if (getAuthToken()) {
+    if (getAdminToken()) {
+      api
+        .adminGetMe()
+        .then((res) => setAdminUser(res.admin))
+        .catch(() => setAdminToken(null));
+    }
+
+    const clientToken = getAuthToken();
+    if (clientToken) {
       api
         .getMe()
-        .then((res) => setUser(res.user))
+        .then((res) => {
+          if (res.user.role === 'admin') {
+            if (!getAdminToken()) {
+              setAdminToken(clientToken);
+            }
+            setAdminUser(res.user);
+            setAuthToken(null);
+          } else {
+            setUser(res.user);
+          }
+        })
         .catch(() => setAuthToken(null));
     }
   }, [loadBootstrap]);
@@ -93,7 +112,7 @@ export default function App() {
   }, [view]);
 
   const handleOpenAdmin = () => {
-    if (user && user.role === 'admin') {
+    if (adminUser && adminUser.role === 'admin') {
       setView('admin');
       Analytics.click('open_admin_dashboard');
     } else {
@@ -103,15 +122,20 @@ export default function App() {
   };
 
   const handleAuthenticated = (authedUser: UserProfile) => {
-    setUser(authedUser);
     const mode = authModalMode;
     setAuthModalMode(null);
-    if (mode === 'admin' && authedUser.role === 'admin') {
-      setView('admin');
-      Analytics.custom('auth', 'login', 'admin_login_success');
-    } else if (mode === 'customer') {
-      setView(authedUser.role === 'admin' ? 'admin' : 'client');
-      Analytics.custom('auth', 'login', 'customer_login_success');
+    if (authedUser.role === 'admin') {
+      setAdminUser(authedUser);
+      if (mode === 'admin') {
+        setView('admin');
+        Analytics.custom('auth', 'login', 'admin_login_success');
+      }
+    } else {
+      setUser(authedUser);
+      if (mode === 'customer') {
+        setView('client');
+        Analytics.custom('auth', 'login', 'customer_login_success');
+      }
     }
   };
 
@@ -120,6 +144,13 @@ export default function App() {
     setUser(null);
     setView('storefront');
     Analytics.custom('auth', 'logout', 'user_logout');
+  };
+
+  const handleAdminLogout = () => {
+    setAdminToken(null);
+    setAdminUser(null);
+    setView('storefront');
+    Analytics.custom('auth', 'logout', 'admin_logout');
   };
 
   const handleSelectPlan = (plan: SubscriptionPlan) => {
@@ -175,16 +206,16 @@ export default function App() {
         </Suspense>
       )}
 
-      {view === 'admin' && user && user.role === 'admin' && (
+      {view === 'admin' && adminUser && adminUser.role === 'admin' && (
         <Suspense fallback={<div className="min-h-screen bg-zinc-950" />}>
           <AdminDashboard
-            user={user}
+            user={adminUser}
             onBackToStore={() => {
               loadBootstrap();
               setView('storefront');
             }}
             onDataUpdated={loadBootstrap}
-            onLogout={handleLogout}
+            onLogout={handleAdminLogout}
           />
         </Suspense>
       )}

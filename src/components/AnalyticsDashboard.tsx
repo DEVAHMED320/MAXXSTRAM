@@ -18,6 +18,8 @@ import {
   ShoppingCart,
 } from 'lucide-react';
 
+import { getAdminToken, getAuthToken } from '../lib/api';
+
 // ─── Types ──────────────────────────────────────────────────────────────────
 
 interface SessionSummary {
@@ -229,7 +231,7 @@ export const AnalyticsDashboard: React.FC = () => {
     try {
       const res = await fetch(`/api/admin/analytics/summary?date=${date}`, {
         headers: {
-          Authorization: `Bearer ${localStorage.getItem('maxxstram_auth_token')}`,
+          Authorization: `Bearer ${(getAdminToken() || getAuthToken() || '')}`,
         },
       });
       if (!res.ok) return;
@@ -243,7 +245,7 @@ export const AnalyticsDashboard: React.FC = () => {
     try {
       const res = await fetch(`/api/admin/analytics/countries?date=${date}`, {
         headers: {
-          Authorization: `Bearer ${localStorage.getItem('maxxstram_auth_token')}`,
+          Authorization: `Bearer ${(getAdminToken() || getAuthToken() || '')}`,
         },
       });
       if (!res.ok) return;
@@ -258,7 +260,7 @@ export const AnalyticsDashboard: React.FC = () => {
     try {
       const res = await fetch('/api/admin/analytics/realtime', {
         headers: {
-          Authorization: `Bearer ${localStorage.getItem('maxxstram_auth_token')}`,
+          Authorization: `Bearer ${(getAdminToken() || getAuthToken() || '')}`,
         },
       });
       if (!res.ok) return;
@@ -277,7 +279,7 @@ export const AnalyticsDashboard: React.FC = () => {
         try {
           const res = await fetch(`/api/admin/analytics/summary?date=${date}`, {
             headers: {
-              Authorization: `Bearer ${localStorage.getItem('maxxstram_auth_token')}`,
+              Authorization: `Bearer ${(getAdminToken() || getAuthToken() || '')}`,
             },
           });
           if (!res.ok) {
@@ -305,7 +307,7 @@ export const AnalyticsDashboard: React.FC = () => {
     try {
       const res = await fetch('/api/admin/analytics/cleanup/status', {
         headers: {
-          Authorization: `Bearer ${localStorage.getItem('maxxstram_auth_token')}`,
+          Authorization: `Bearer ${(getAdminToken() || getAuthToken() || '')}`,
         },
       });
       if (!res.ok) return;
@@ -325,7 +327,7 @@ export const AnalyticsDashboard: React.FC = () => {
       const res = await fetch('/api/admin/analytics/cleanup/trigger', {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${localStorage.getItem('maxxstram_auth_token')}`,
+          Authorization: `Bearer ${(getAdminToken() || getAuthToken() || '')}`,
         },
       });
 
@@ -376,7 +378,7 @@ export const AnalyticsDashboard: React.FC = () => {
     let es: EventSource | null = null;
     let fallbackTimer: ReturnType<typeof setInterval> | null = null;
 
-    const token = localStorage.getItem('maxxstram_auth_token');
+    const token = (getAdminToken() || getAuthToken() || '');
     const sseUrl = `/api/admin/analytics/realtime/stream?token=${token}`;
 
     try {

@@ -13,6 +13,7 @@ import type {
 } from '../types';
 
 const TOKEN_KEY = 'maxxstram_auth_token';
+const ADMIN_TOKEN_KEY = 'maxxstram_admin_token';
 const CHAT_THREAD_KEY = 'maxxstram_chat_thread_id';
 const VISITOR_SESSION_KEY = 'maxxstram_visitor_session';
 
@@ -25,6 +26,18 @@ export function setAuthToken(token: string | null) {
     localStorage.setItem(TOKEN_KEY, token);
   } else {
     localStorage.removeItem(TOKEN_KEY);
+  }
+}
+
+export function getAdminToken(): string | null {
+  return localStorage.getItem(ADMIN_TOKEN_KEY);
+}
+
+export function setAdminToken(token: string | null) {
+  if (token) {
+    localStorage.setItem(ADMIN_TOKEN_KEY, token);
+  } else {
+    localStorage.removeItem(ADMIN_TOKEN_KEY);
   }
 }
 
@@ -48,7 +61,8 @@ export function setStoredChatThreadId(id: string) {
 }
 
 async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
-  const token = getAuthToken();
+  const isAdminEndpoint = url.startsWith('/api/admin');
+  const token = isAdminEndpoint ? getAdminToken() || getAuthToken() : getAuthToken();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...(options.headers as Record<string, string> | undefined),
@@ -365,9 +379,13 @@ export const api = {
 
   getMe: () => request<{ user: UserProfile }>('/api/auth/me'),
 
-  updateAccount: (payload: { name?: string; email?: string; currentPassword: string; newPassword?: string }) =>
+  updateAccount: (
+    payload: { name?: string; email?: string; currentPassword: string; newPassword?: string },
+    asAdmin = false,
+  ) =>
     request<{ user: UserProfile; token?: string }>('/api/auth/update-account', {
       method: 'PUT',
+      headers: asAdmin && getAdminToken() ? { Authorization: `Bearer ${getAdminToken()}` } : undefined,
       body: JSON.stringify(payload),
     }),
 

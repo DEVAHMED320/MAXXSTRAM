@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Lock, MessageSquare, Shield, UserCheck, UserPlus, X } from 'lucide-react';
-import { api, setAuthToken } from '../lib/api';
+import { api, setAdminToken, setAuthToken } from '../lib/api';
 import { useI18n } from '../lib/i18nWrapper';
 import type { UserProfile } from '../types';
 
@@ -54,7 +54,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ mode, onAuthenticated, onC
           adminInitialized === false
             ? await api.setupAdmin({ name: name || 'Platform Admin', email, password })
             : await api.adminLogin({ email, password });
-        setAuthToken(res.token);
+        setAdminToken(res.token);
         onAuthenticated('admin' in res ? res.admin : res.user);
       } else {
         // Client authentication

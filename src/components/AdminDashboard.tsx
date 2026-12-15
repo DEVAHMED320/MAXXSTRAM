@@ -27,7 +27,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { api, setAuthToken } from '../lib/api';
+import { api, setAdminToken } from '../lib/api';
 import { useI18n } from '../lib/i18nWrapper';
 import { AdminAccountsManager } from './AdminAccountsManager';
 import { AnalyticsDashboard } from './AnalyticsDashboard';
@@ -722,16 +722,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setBannerError('');
     setBannerSuccess('');
     try {
-      const res = await api.updateAccount({
-        name: accountName,
-        email: accountEmail,
-        currentPassword: accountCurrentPassword,
-        newPassword: accountNewPassword || undefined,
-      });
-      
+      const res = await api.updateAccount(
+        {
+          name: accountName,
+          email: accountEmail,
+          currentPassword: accountCurrentPassword,
+          newPassword: accountNewPassword || undefined,
+        },
+        true,
+      );
+
       // Update token if provided
       if (res.token) {
-        setAuthToken(res.token);
+        setAdminToken(res.token);
       }
       
       // Clear password fields
