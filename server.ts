@@ -73,6 +73,7 @@ interface StoreSchema {
   chats: ChatThread[];
   promoCodes: PromoCode[];
   revenueLedger?: RevenueLedgerEntry[];
+  revenueResetAt?: string;
   visitors: {
     daily: Record<string, number>;
     monthly: Record<string, number>;
@@ -3815,6 +3816,8 @@ ${JSON.stringify(payloadForTranslation)}`;
 
   // ADMIN ROUTES
   app.get('/api/admin/overview', requireAdmin, async (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    await syncStoreFromMongoIfNeeded();
     const { day, month, year } = getDateKeys();
     const dailySeries: { date: string; count: number }[] = [];
     const now = new Date();
@@ -3830,9 +3833,13 @@ ${JSON.stringify(payloadForTranslation)}`;
       .slice(-6)
       .map(([mKey, count]) => ({ month: mKey, count }));
 
-    // Ensure all existing active orders in store.orders are recorded in permanent ledger
+    const resetAtMs = store.revenueResetAt ? new Date(store.revenueResetAt).getTime() : 0;
+
+    // Ensure all existing active orders in store.orders (after last reset) are recorded in permanent ledger
     const legacyActiveOrders = store.orders.filter((o) => o.status === 'active');
     for (const o of legacyActiveOrders) {
+      const actMs = new Date(o.activatedAt || o.createdAt).getTime();
+      if (resetAtMs > 0 && (!Number.isFinite(actMs) || actMs <= resetAtMs)) continue;
       await recordPermanentRevenue({
         orderId: o.id,
         orderNumber: o.orderNumber,
@@ -3863,6 +3870,8 @@ ${JSON.stringify(payloadForTranslation)}`;
         const clientMap = new Map(clients.map((c) => [c.id, c]));
 
         for (const mo of mongoActiveOrders) {
+          const actMs = new Date(mo.activatedAt || mo.createdAt).getTime();
+          if (resetAtMs > 0 && (!Number.isFinite(actMs) || actMs <= resetAtMs)) continue;
           const client = clientMap.get(mo.userId);
           await recordPermanentRevenue({
             orderId: mo.id,
@@ -3927,6 +3936,35 @@ ${JSON.stringify(payloadForTranslation)}`;
     };
 
     res.json({ overview });
+  });
+
+  app.post('/api/admin/overview/reset-revenue', requireAdmin, async (req, res) => {
+    const securityCode =
+      typeof req.body?.securityCode === 'string' ? req.body.securityCode.trim() : '';
+    if (securityCode !== '20388542') {
+      res.status(403).json({ error: 'Invalid security code. Reset denied.' });
+      return;
+    }
+
+    await syncStoreFromMongoIfNeeded();
+    const resetAt = new Date().toISOString();
+    store.revenueResetAt = resetAt;
+    store.revenueLedger = [];
+    store.plans = store.plans.map((p) => ({ ...p, salesCount: 0 }));
+
+    try {
+      await connectDB();
+      const { RevenueLedger, Plan } = await import('./src/lib/models.ts');
+      await Promise.all([
+        RevenueLedger.deleteMany({}),
+        Plan.updateMany({}, { $set: { salesCount: 0 } }),
+      ]);
+    } catch {
+      // Non-fatal if MongoDB collections are unavailable
+    }
+
+    await flushStoreAndClearCache(false);
+    res.json({ success: true, resetAt });
   });
 
   app.get('/api/admin/plans', requireAdmin, async (_req, res) => {

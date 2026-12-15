@@ -137,6 +137,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [deleteOrderCode, setDeleteOrderCode] = useState('');
   const [deleteOrderError, setDeleteOrderError] = useState('');
   const [deletingOrder, setDeletingOrder] = useState(false);
+  const [resetRevenueModalOpen, setResetRevenueModalOpen] = useState(false);
+  const [resetRevenueCode, setResetRevenueCode] = useState('');
+  const [resetRevenueError, setResetRevenueError] = useState('');
+  const [resettingRevenue, setResettingRevenue] = useState(false);
 
   // Plan Editor Modal State
   const [planModalOpen, setPlanModalOpen] = useState(false);
@@ -507,6 +511,29 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       setBannerError(err instanceof Error ? err.message : 'Unable to update order status.');
     } finally {
       setVerifying(false);
+    }
+  };
+
+  const handleConfirmResetRevenue = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const code = resetRevenueCode.trim();
+    if (!code) {
+      setResetRevenueError('Veuillez saisir le code de sécurité.');
+      return;
+    }
+    setResettingRevenue(true);
+    setResetRevenueError('');
+    try {
+      await api.resetAdminRevenue(code);
+      setResetRevenueModalOpen(false);
+      setResetRevenueCode('');
+      await loadAllAdminData();
+      onDataUpdated();
+      notifySuccess('Revenus et abonnements réinitialisés à 0.');
+    } catch (err) {
+      setResetRevenueError(err instanceof Error ? err.message : 'Code de sécurité incorrect.');
+    } finally {
+      setResettingRevenue(false);
     }
   };
 
@@ -1050,10 +1077,24 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       </h2>
                       <p className="text-xs text-zinc-500 mt-1">{t('admin.overviewDesc')}</p>
                     </div>
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
-                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                      {t('admin.permanentLedgerBadge')}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
+                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                        {t('admin.permanentLedgerBadge')}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setResetRevenueCode('');
+                          setResetRevenueError('');
+                          setResetRevenueModalOpen(true);
+                        }}
+                        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100 transition-colors"
+                      >
+                        <RefreshCw className="h-3.5 w-3.5" />
+                        <span>Reset à 0</span>
+                      </button>
+                    </div>
                   </div>
 
                   {/* Permanent Revenue & Activated Subscriptions KPIs */}
@@ -2727,6 +2768,74 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   className="inline-flex h-10 items-center justify-center rounded-xl bg-blue-700 px-6 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
                 >
                   {savingPlan ? t('admin.saving') : t('admin.savePlan')}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {resetRevenueModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/50 p-4 overflow-y-auto"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-zinc-200 bg-white shadow-2xl overflow-hidden my-auto">
+            <div className="flex items-center justify-between border-b border-zinc-200 bg-zinc-50 px-5 py-3.5">
+              <h3 className="font-display text-sm font-bold text-zinc-900">
+                Réinitialiser Revenus & Abonnements à 0
+              </h3>
+              <button
+                type="button"
+                onClick={() => setResetRevenueModalOpen(false)}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-200"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form onSubmit={handleConfirmResetRevenue} className="p-5 space-y-4">
+              <p className="text-xs text-zinc-600 leading-relaxed">
+                Cette action remettra le compteur des revenus, le cumul des abonnements activés et l&apos;historique financier à <span className="font-mono font-bold text-zinc-900">0</span> dans la base de données pour repartir à neuf.
+              </p>
+
+              {resetRevenueError && (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800">
+                  {resetRevenueError}
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                  Code de sécurité requis <span className="text-rose-600">*</span>
+                </label>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  autoFocus
+                  required
+                  value={resetRevenueCode}
+                  onChange={(e) => setResetRevenueCode(e.target.value)}
+                  placeholder="Entrez le code de sécurité"
+                  className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm font-mono text-zinc-900 focus:border-rose-600 focus:outline-none"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-zinc-100">
+                <button
+                  type="button"
+                  onClick={() => setResetRevenueModalOpen(false)}
+                  className="inline-flex h-9 items-center justify-center rounded-xl border border-zinc-300 px-4 text-xs font-semibold text-zinc-700 hover:bg-zinc-100"
+                >
+                  {t('admin.cancel')}
+                </button>
+                <button
+                  type="submit"
+                  disabled={resettingRevenue}
+                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-4 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  <span>{resettingRevenue ? 'Réinitialisation...' : 'Confirmer le Reset à 0'}</span>
                 </button>
               </div>
             </form>

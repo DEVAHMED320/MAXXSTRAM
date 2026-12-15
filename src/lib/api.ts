@@ -440,6 +440,12 @@ export const api = {
   // Admin APIs
   getAdminOverview: () => request<{ overview: AdminOverviewData }>('/api/admin/overview'),
 
+  resetAdminRevenue: (securityCode: string) =>
+    request<{ success: boolean; resetAt: string }>('/api/admin/overview/reset-revenue', {
+      method: 'POST',
+      body: JSON.stringify({ securityCode }),
+    }),
+
   getAdminPlans: () => request<{ plans: SubscriptionPlan[] }>('/api/admin/plans'),
 
   createAdminPlan: (payload: {
