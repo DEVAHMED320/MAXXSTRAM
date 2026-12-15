@@ -543,16 +543,53 @@ function loadStore(): StoreSchema {
 
 let store: StoreSchema = loadStore();
 let mongoSyncTimer: NodeJS.Timeout | null = null;
+let lastStoreUpdatedAt = '';
+
+const PLAN_CATEGORY_ORDER: Record<string, number> = {
+  top: 0,
+  popular: 1,
+  new: 2,
+  standard: 3,
+};
+
+function sortPlans(plans: SubscriptionPlan[]): SubscriptionPlan[] {
+  return [...plans].sort((a, b) => {
+    const catDiff = (PLAN_CATEGORY_ORDER[a.category] ?? 9) - (PLAN_CATEGORY_ORDER[b.category] ?? 9);
+    if (catDiff !== 0) return catDiff;
+    const orderA =
+      typeof a.displayOrder === 'number' && Number.isFinite(a.displayOrder) && a.displayOrder > 0
+        ? a.displayOrder
+        : 999;
+    const orderB =
+      typeof b.displayOrder === 'number' && Number.isFinite(b.displayOrder) && b.displayOrder > 0
+        ? b.displayOrder
+        : 999;
+    if (orderA !== orderB) return orderA - orderB;
+    return (a.createdAt || '').localeCompare(b.createdAt || '');
+  });
+}
+
+async function syncPlanToMongo(plan: SubscriptionPlan): Promise<void> {
+  try {
+    await connectDB();
+    const { Plan } = await import('./src/lib/models.ts');
+    await Plan.findOneAndUpdate({ id: plan.id }, plan, { upsert: true, new: true });
+  } catch {
+    // Non-fatal if MongoDB unavailable
+  }
+}
 
 async function persistStoreToMongoNow() {
   try {
     await connectDB();
     const { StoreSnapshot } = await import('./src/lib/models.ts');
+    const updatedAt = new Date().toISOString();
     await StoreSnapshot.findOneAndUpdate(
       { key: 'main' },
-      { key: 'main', data: store, updatedAt: new Date().toISOString() },
+      { key: 'main', data: store, updatedAt },
       { upsert: true, new: true },
     );
+    lastStoreUpdatedAt = updatedAt;
   } catch (err) {
     console.warn('⚠️ Failed to sync store snapshot to MongoDB:', err instanceof Error ? err.message : err);
   }
@@ -565,6 +602,7 @@ async function hydrateStoreFromMongo() {
     const snapshot = await StoreSnapshot.findOne({ key: 'main' });
     if (snapshot?.data && typeof snapshot.data === 'object') {
       store = { ...store, ...(snapshot.data as Partial<StoreSchema>) };
+      lastStoreUpdatedAt = snapshot.updatedAt || '';
       try {
         if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
         fs.writeFileSync(STORE_FILE, JSON.stringify(store, null, 2), 'utf8');
@@ -578,6 +616,23 @@ async function hydrateStoreFromMongo() {
     }
   } catch (err) {
     console.warn('⚠️ MongoDB StoreSnapshot unavailable, using local store.json:', err instanceof Error ? err.message : err);
+  }
+}
+
+async function syncStoreFromMongoIfNeeded() {
+  try {
+    await connectDB();
+    const { StoreSnapshot } = await import('./src/lib/models.ts');
+    const meta = await StoreSnapshot.findOne({ key: 'main' }, { updatedAt: 1 }).lean();
+    if (meta?.updatedAt && meta.updatedAt !== lastStoreUpdatedAt) {
+      const snapshot = await StoreSnapshot.findOne({ key: 'main' }).lean();
+      if (snapshot?.data && typeof snapshot.data === 'object') {
+        store = { ...store, ...(snapshot.data as Partial<StoreSchema>) };
+        lastStoreUpdatedAt = snapshot.updatedAt || '';
+      }
+    }
+  } catch {
+    // Non-fatal: fall back to current in-memory store
   }
 }
 
@@ -2016,9 +2071,10 @@ ${JSON.stringify(payloadForTranslation)}`;
   // ==================== END ANALYTICS API ====================
 
   // Public bootstrap
-  app.get('/api/public/bootstrap', (_req, res) => {
+  app.get('/api/public/bootstrap', async (_req, res) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-    const activePlans = store.plans.filter((p) => p.active);
+    await syncStoreFromMongoIfNeeded();
+    const activePlans = sortPlans(store.plans.filter((p) => p.active));
     const activePromos: PublicPromoInfo[] =
       store.settings.promoBannerEnabled !== false
         ? store.promoCodes
@@ -2302,7 +2358,8 @@ ${JSON.stringify(payloadForTranslation)}`;
       }
 
       // Check if plan exists
-      const plan = await Plan.findOne({ id: planId });
+      await syncStoreFromMongoIfNeeded();
+      const plan = store.plans.find((p) => p.id === planId) || (await Plan.findOne({ id: planId }));
 
       if (!plan || !plan.active) {
         res.status(404).json({ error: 'Selected plan not found or is no longer available.' });
@@ -3866,21 +3923,29 @@ ${JSON.stringify(payloadForTranslation)}`;
     res.json({ overview });
   });
 
-  app.get('/api/admin/plans', requireAdmin, (_req, res) => {
-    res.json({ plans: store.plans });
+  app.get('/api/admin/plans', requireAdmin, async (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    await syncStoreFromMongoIfNeeded();
+    res.json({ plans: sortPlans(store.plans) });
   });
 
-  app.post('/api/admin/plans', requireAdmin, (req, res) => {
+  app.post('/api/admin/plans', requireAdmin, async (req, res) => {
+    await syncStoreFromMongoIfNeeded();
     const title = typeof req.body?.title === 'string' ? req.body.title.trim() : '';
     const subtitle = typeof req.body?.subtitle === 'string' ? req.body.subtitle.trim() : '';
     const category = req.body?.category;
     const priceUsdt = Number(req.body?.priceUsdt);
-    const durationDays = Number(req.body?.durationDays) || 365;
-    const displayOrder = Number(req.body?.displayOrder) || 1;
-    const channelsCount = Number(req.body?.channelsCount) || 10000;
-    const vodCount = Number(req.body?.vodCount) || 30000;
-    const quality = typeof req.body?.quality === 'string' ? req.body.quality.trim() : '4K HDR';
-    const devicesCount = Number(req.body?.devicesCount) || 1;
+    const rawDuration = Number(req.body?.durationDays);
+    const durationDays = Number.isFinite(rawDuration) && rawDuration >= 1 ? Math.floor(rawDuration) : 365;
+    const rawOrder = Number(req.body?.displayOrder);
+    const displayOrder = Number.isFinite(rawOrder) && rawOrder >= 1 ? Math.floor(rawOrder) : 1;
+    const rawChannels = Number(req.body?.channelsCount);
+    const channelsCount = Number.isFinite(rawChannels) && rawChannels >= 0 ? Math.floor(rawChannels) : 10000;
+    const rawVod = Number(req.body?.vodCount);
+    const vodCount = Number.isFinite(rawVod) && rawVod >= 0 ? Math.floor(rawVod) : 30000;
+    const quality = typeof req.body?.quality === 'string' && req.body.quality.trim() ? req.body.quality.trim() : '4K HDR';
+    const rawDevices = Number(req.body?.devicesCount);
+    const devicesCount = Number.isFinite(rawDevices) && rawDevices >= 1 ? Math.floor(rawDevices) : 1;
     const imageUrl =
       typeof req.body?.imageUrl === 'string' && req.body.imageUrl.trim()
         ? req.body.imageUrl.trim()
@@ -3892,7 +3957,7 @@ ${JSON.stringify(payloadForTranslation)}`;
     if (
       !title ||
       !['top', 'popular', 'new', 'standard'].includes(category) ||
-      Number.isNaN(priceUsdt) ||
+      !Number.isFinite(priceUsdt) ||
       priceUsdt <= 0
     ) {
       res.status(400).json({ error: 'Please check the plan title, category, and price.' });
@@ -3919,36 +3984,75 @@ ${JSON.stringify(payloadForTranslation)}`;
       createdAt: new Date().toISOString(),
     };
 
-    store.plans.unshift(newPlan);
-    saveStore();
+    store.plans.push(newPlan);
+    await syncPlanToMongo(newPlan);
+    await flushStoreAndClearCache(true);
     res.status(201).json({ plan: newPlan });
   });
 
   app.put('/api/admin/plans/:id', requireAdmin, async (req, res) => {
+    await syncStoreFromMongoIfNeeded();
     const planIdx = store.plans.findIndex((p) => p.id === req.params.id);
     if (planIdx === -1) {
       res.status(404).json({ error: 'Plan not found.' });
       return;
     }
     const existing = store.plans[planIdx];
+    const nextPrice =
+      req.body?.priceUsdt !== undefined ? Number(req.body.priceUsdt) : existing.priceUsdt;
+    if (!Number.isFinite(nextPrice) || nextPrice <= 0) {
+      res.status(400).json({ error: 'Price must be a valid number greater than 0.' });
+      return;
+    }
+
+    const nextTitle =
+      typeof req.body?.title === 'string' ? req.body.title.trim() : existing.title;
+    if (!nextTitle) {
+      res.status(400).json({ error: 'Plan title is required.' });
+      return;
+    }
+
+    const nextDuration =
+      req.body?.durationDays !== undefined ? Number(req.body.durationDays) : existing.durationDays;
+    const nextOrder =
+      req.body?.displayOrder !== undefined ? Number(req.body.displayOrder) : existing.displayOrder;
+    const nextChannels =
+      req.body?.channelsCount !== undefined ? Number(req.body.channelsCount) : existing.channelsCount;
+    const nextVod =
+      req.body?.vodCount !== undefined ? Number(req.body.vodCount) : existing.vodCount;
+    const nextDevices =
+      req.body?.devicesCount !== undefined ? Number(req.body.devicesCount) : existing.devicesCount;
+
     const updated: SubscriptionPlan = {
       ...existing,
-      title: typeof req.body?.title === 'string' ? req.body.title.trim() || existing.title : existing.title,
+      title: nextTitle,
       subtitle: typeof req.body?.subtitle === 'string' ? req.body.subtitle.trim() : existing.subtitle,
       category: ['top', 'popular', 'new', 'standard'].includes(req.body?.category)
         ? req.body.category
         : existing.category,
-      priceUsdt: req.body?.priceUsdt !== undefined ? Number(req.body.priceUsdt) : existing.priceUsdt,
+      priceUsdt: nextPrice,
       durationDays:
-        req.body?.durationDays !== undefined ? Number(req.body.durationDays) : existing.durationDays,
+        Number.isFinite(nextDuration) && nextDuration >= 1
+          ? Math.floor(nextDuration)
+          : existing.durationDays,
       displayOrder:
-        req.body?.displayOrder !== undefined ? Number(req.body.displayOrder) : existing.displayOrder,
+        typeof nextOrder === 'number' && Number.isFinite(nextOrder) && nextOrder >= 1
+          ? Math.floor(nextOrder)
+          : existing.displayOrder || 1,
       channelsCount:
-        req.body?.channelsCount !== undefined ? Number(req.body.channelsCount) : existing.channelsCount,
-      vodCount: req.body?.vodCount !== undefined ? Number(req.body.vodCount) : existing.vodCount,
-      quality: typeof req.body?.quality === 'string' ? req.body.quality.trim() : existing.quality,
+        Number.isFinite(nextChannels) && nextChannels >= 0
+          ? Math.floor(nextChannels)
+          : existing.channelsCount,
+      vodCount:
+        Number.isFinite(nextVod) && nextVod >= 0 ? Math.floor(nextVod) : existing.vodCount,
+      quality:
+        typeof req.body?.quality === 'string' && req.body.quality.trim()
+          ? req.body.quality.trim()
+          : existing.quality,
       devicesCount:
-        req.body?.devicesCount !== undefined ? Number(req.body.devicesCount) : existing.devicesCount,
+        Number.isFinite(nextDevices) && nextDevices >= 1
+          ? Math.floor(nextDevices)
+          : existing.devicesCount,
       imageUrl:
         typeof req.body?.imageUrl === 'string' ? req.body.imageUrl.trim() || existing.imageUrl : existing.imageUrl,
       features: Array.isArray(req.body?.features)
@@ -3958,11 +4062,13 @@ ${JSON.stringify(payloadForTranslation)}`;
     };
 
     store.plans[planIdx] = updated;
+    await syncPlanToMongo(updated);
     await flushStoreAndClearCache(true);
     res.json({ plan: updated });
   });
 
   app.delete('/api/admin/plans/:id', requireAdmin, async (req, res) => {
+    await syncStoreFromMongoIfNeeded();
     const before = store.plans.length;
     store.plans = store.plans.filter((p) => p.id !== req.params.id);
     if (store.plans.length === before) {

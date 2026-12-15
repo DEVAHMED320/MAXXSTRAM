@@ -175,6 +175,25 @@ export const BinanceCheckoutModal: React.FC<BinanceCheckoutModalProps> = ({
     }
   };
 
+  const submitOrderRequest = async () => {
+    const res = await api.createOrder({
+      planId: plan.id,
+      quantity,
+      promoCode: appliedPromo?.code,
+      binanceTxId,
+      paymentProofDataUrl: proofDataUrl,
+      customerNote,
+      isRenewal,
+      parentOrderId,
+    });
+    if (res.token && res.user) {
+      setAuthToken(res.token);
+      onUserAuthenticated(res.user);
+    }
+    setCreatedOrder(res.order);
+    onOrderCreated(res.order);
+  };
+
   const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!proofDataUrl) {
@@ -182,46 +201,53 @@ export const BinanceCheckoutModal: React.FC<BinanceCheckoutModalProps> = ({
       return;
     }
     setError('');
+
+    // If not logged in as a customer (guest or admin testing), proceed to Activation step to sign in / create a client account
+    if (!user || user.role !== 'customer') {
+      setStep('done');
+      return;
+    }
+
     setSubmitting(true);
     try {
-      // Authenticate or register client account first so POST /api/orders receives a valid Bearer token
-      if (!user) {
-        if (authMode === 'register') {
-          const authRes = await api.clientRegister({
-            name: name.trim(),
-            email: email.trim(),
-            phone: phone.trim() || undefined,
-            password,
-          });
-          setAuthToken(authRes.token);
-          onUserAuthenticated(authRes.account);
-        } else {
-          const authRes = await api.clientLogin({
-            email: email.trim(),
-            password,
-          });
-          setAuthToken(authRes.token);
-          onUserAuthenticated(authRes.account);
-        }
+      await submitOrderRequest();
+      setStep('done');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to submit order.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleActivateWithAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!proofDataUrl) {
+      setError('Please attach your Binance Pay transfer screenshot first.');
+      setStep('verify');
+      return;
+    }
+    setError('');
+    setSubmitting(true);
+    try {
+      if (authMode === 'register') {
+        const authRes = await api.clientRegister({
+          name: name.trim(),
+          email: email.trim(),
+          phone: phone.trim() || undefined,
+          password,
+        });
+        setAuthToken(authRes.token);
+        onUserAuthenticated(authRes.account);
+      } else {
+        const authRes = await api.clientLogin({
+          email: email.trim(),
+          password,
+        });
+        setAuthToken(authRes.token);
+        onUserAuthenticated(authRes.account);
       }
 
-      const res = await api.createOrder({
-        planId: plan.id,
-        quantity,
-        promoCode: appliedPromo?.code,
-        binanceTxId,
-        paymentProofDataUrl: proofDataUrl,
-        customerNote,
-        isRenewal,
-        parentOrderId,
-      });
-      if (res.token && res.user) {
-        setAuthToken(res.token);
-        onUserAuthenticated(res.user);
-      }
-      setCreatedOrder(res.order);
-      onOrderCreated(res.order);
-      setStep('done');
+      await submitOrderRequest();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to submit order.');
     } finally {
@@ -572,114 +598,6 @@ export const BinanceCheckoutModal: React.FC<BinanceCheckoutModalProps> = ({
                 </div>
               </div>
 
-              {/* Subscriber Account Setup (Only when guest submits a real purchase) */}
-              {!user && (
-                <div className="rounded-2xl border border-zinc-200 bg-zinc-50/70 p-4 space-y-3.5">
-                  <div className="flex items-start gap-2.5">
-                    <UserPlus className="h-4 w-4 text-blue-700 shrink-0 mt-0.5" />
-                    <div>
-                      <p className="text-xs font-bold text-zinc-900">
-                        {t('checkout.subscriberAccountTitle')}
-                      </p>
-                      <p className="mt-0.5 text-[11px] text-zinc-600 leading-relaxed">
-                        {t('checkout.authDesc')}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-1 rounded-lg bg-zinc-200/70 p-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAuthMode('register');
-                        setError('');
-                      }}
-                      className={`flex-1 rounded-md py-1.5 text-xs font-semibold transition-colors ${
-                        authMode === 'register'
-                          ? 'bg-white text-zinc-900 shadow-sm'
-                          : 'text-zinc-600 hover:text-zinc-900'
-                      }`}
-                    >
-                      {t('checkout.tabRegister')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAuthMode('login');
-                        setError('');
-                      }}
-                      className={`flex-1 rounded-md py-1.5 text-xs font-semibold transition-colors ${
-                        authMode === 'login'
-                          ? 'bg-white text-zinc-900 shadow-sm'
-                          : 'text-zinc-600 hover:text-zinc-900'
-                      }`}
-                    >
-                      {t('checkout.tabLogin')}
-                    </button>
-                  </div>
-
-                  {authMode === 'register' && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-700 mb-1">
-                          {t('checkout.fullName')}
-                        </label>
-                        <input
-                          type="text"
-                          required
-                          value={name}
-                          onChange={(e) => setName(e.target.value)}
-                          placeholder="Alex Morgan"
-                          className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-blue-700 focus:outline-none"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-700 mb-1">
-                          {t('checkout.phoneOptional')}
-                        </label>
-                        <input
-                          type="text"
-                          value={phone}
-                          onChange={(e) => setPhone(e.target.value)}
-                          placeholder="+1 ..."
-                          className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 font-mono focus:border-blue-700 focus:outline-none"
-                        />
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-semibold text-zinc-700 mb-1">
-                        {t('checkout.email')}
-                      </label>
-                      <input
-                        type="email"
-                        required
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        placeholder="name@example.com"
-                        className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 font-mono focus:border-blue-700 focus:outline-none"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-zinc-700 mb-1">
-                        {t('checkout.password')}
-                      </label>
-                      <input
-                        type="password"
-                        required
-                        minLength={6}
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        placeholder="Min. 6 characters"
-                        className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-blue-700 focus:outline-none"
-                      />
-                    </div>
-                  </div>
-                </div>
-              )}
-
               <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-3 pt-2">
                 <button
                   type="button"
@@ -699,8 +617,141 @@ export const BinanceCheckoutModal: React.FC<BinanceCheckoutModalProps> = ({
             </form>
           )}
 
+          {/* Step 3: Activation (Account setup if guest/admin, then Confirmation) */}
+          {step === 'done' && !createdOrder && (
+            <form onSubmit={handleActivateWithAccount} className="space-y-5">
+              {user?.role === 'admin' && (
+                <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs text-blue-900">
+                  Vous êtes connecté en tant qu&apos;Admin. Créez ou connectez un compte client ci-dessous pour finaliser et tester l&apos;activation de cette commande.
+                </div>
+              )}
+
+              <div className="rounded-2xl border border-zinc-200 bg-zinc-50/70 p-4 space-y-3.5">
+                <div className="flex items-start gap-2.5">
+                  <UserPlus className="h-4 w-4 text-blue-700 shrink-0 mt-0.5" />
+                  <div>
+                    <p className="text-xs font-bold text-zinc-900">
+                      {t('checkout.subscriberAccountTitle')}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-zinc-600 leading-relaxed">
+                      {t('checkout.authDesc')}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1 rounded-lg bg-zinc-200/70 p-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthMode('register');
+                      setError('');
+                    }}
+                    className={`flex-1 rounded-md py-1.5 text-xs font-semibold transition-colors ${
+                      authMode === 'register'
+                        ? 'bg-white text-zinc-900 shadow-sm'
+                        : 'text-zinc-600 hover:text-zinc-900'
+                    }`}
+                  >
+                    {t('checkout.tabRegister')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthMode('login');
+                      setError('');
+                    }}
+                    className={`flex-1 rounded-md py-1.5 text-xs font-semibold transition-colors ${
+                      authMode === 'login'
+                        ? 'bg-white text-zinc-900 shadow-sm'
+                        : 'text-zinc-600 hover:text-zinc-900'
+                    }`}
+                  >
+                    {t('checkout.tabLogin')}
+                  </button>
+                </div>
+
+                {authMode === 'register' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                        {t('checkout.fullName')}
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        placeholder="Alex Morgan"
+                        className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-blue-700 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                        {t('checkout.phoneOptional')}
+                      </label>
+                      <input
+                        type="text"
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                        placeholder="+1 ..."
+                        className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 font-mono focus:border-blue-700 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                      {t('checkout.email')}
+                    </label>
+                    <input
+                      type="email"
+                      required
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="name@example.com"
+                      className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 font-mono focus:border-blue-700 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                      {t('checkout.password')}
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      minLength={6}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Min. 6 characters"
+                      className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-blue-700 focus:outline-none"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setStep('verify')}
+                  className="w-full sm:w-auto inline-flex h-11 items-center justify-center rounded-xl border border-zinc-300 px-5 text-sm font-semibold text-zinc-700 hover:bg-zinc-100 transition-colors"
+                >
+                  {t('checkout.backToPay')}
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="w-full sm:w-auto inline-flex h-11 items-center justify-center rounded-xl bg-blue-700 px-6 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50 transition-colors whitespace-nowrap"
+                >
+                  {submitting ? t('checkout.submitting') : t('checkout.submitProof')}
+                </button>
+              </div>
+            </form>
+          )}
+
           {/* Step 3: Confirmation */}
-          {step === 'done' && (
+          {step === 'done' && createdOrder && (
             <div className="py-3 text-center space-y-4">
               <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700">
                 <CheckCircle2 className="h-8 w-8" />

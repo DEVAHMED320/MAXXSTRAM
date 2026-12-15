@@ -149,27 +149,60 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [planFeaturesText, setPlanFeaturesText] = useState('');
   const [planActive, setPlanActive] = useState(true);
   const [savingPlan, setSavingPlan] = useState(false);
+  const [planModalError, setPlanModalError] = useState('');
 
   // Settings State
   const [savingSettings, setSavingSettings] = useState(false);
 
+  const CATEGORY_ORDER: Record<PlanCategory, number> = {
+    top: 0,
+    popular: 1,
+    new: 2,
+    standard: 3,
+  };
+
+  const sortPlansList = (list: SubscriptionPlan[]) =>
+    [...list].sort((a, b) => {
+      const catDiff = (CATEGORY_ORDER[a.category] ?? 9) - (CATEGORY_ORDER[b.category] ?? 9);
+      if (catDiff !== 0) return catDiff;
+      const orderA =
+        typeof a.displayOrder === 'number' && Number.isFinite(a.displayOrder) && a.displayOrder > 0
+          ? a.displayOrder
+          : 999;
+      const orderB =
+        typeof b.displayOrder === 'number' && Number.isFinite(b.displayOrder) && b.displayOrder > 0
+          ? b.displayOrder
+          : 999;
+      if (orderA !== orderB) return orderA - orderB;
+      return (a.createdAt || '').localeCompare(b.createdAt || '');
+    });
+
+  const getNextDisplayOrder = (category: PlanCategory) => {
+    const inCat = (plans || []).filter((p) => p.category === category);
+    if (inCat.length === 0) return 1;
+    const maxOrder = Math.max(...inCat.map((p) => Number(p.displayOrder) || 0));
+    return maxOrder + 1;
+  };
+
   // Image Upload Handler
   const handlePlanImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
-    
+    setPlanModalError('');
+
     // Check file type
     if (!file.type.startsWith('image/')) {
-      setBannerError('Please upload a valid image file');
+      setPlanModalError('Please upload a valid image file');
       return;
     }
-    
+
     // Check file size (max 2MB)
     if (file.size > 2 * 1024 * 1024) {
-      setBannerError('Image size must be less than 2MB');
+      setPlanModalError('Image size must be less than 2MB');
       return;
     }
-    
+
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
@@ -206,7 +239,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         api.getBootstrap(),
       ]);
       setOverview(ovRes.overview);
-      setPlans(plRes.plans);
+      setPlans(sortPlansList(plRes.plans || []));
       setOrders(ordRes.orders);
       setClientChats(clientChatsRes.chats);
       setPromos(promoRes.promos);
@@ -264,12 +297,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   // Plan CRUD handlers
   const openCreatePlanModal = () => {
     setEditingPlanId(null);
+    setPlanModalError('');
     setPlanTitle('');
     setPlanSubtitle('');
     setPlanCategory('popular');
     setPlanPrice('45');
     setPlanDuration('365');
-    setPlanDisplayOrder('1');
+    setPlanDisplayOrder(String(getNextDisplayOrder('popular')));
     setPlanChannels('12000');
     setPlanVod('40000');
     setPlanQuality('4K Ultra HD');
@@ -284,6 +318,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const openEditPlanModal = (plan: SubscriptionPlan) => {
     setEditingPlanId(plan.id);
+    setPlanModalError('');
     setPlanTitle(plan.title);
     setPlanSubtitle(plan.subtitle);
     setPlanCategory(plan.category);
@@ -302,20 +337,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const handleSavePlan = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSavingPlan(true);
+    setPlanModalError('');
     setBannerError('');
+    const parsedPrice = Number(planPrice);
+    if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) {
+      setPlanModalError('Price must be greater than 0.');
+      return;
+    }
+    setSavingPlan(true);
     try {
       const payload = {
         title: planTitle,
         subtitle: planSubtitle,
         category: planCategory,
-        priceUsdt: Number(planPrice),
-        durationDays: Number(planDuration) || 365,
-        displayOrder: Number(planDisplayOrder) || 1,
-        channelsCount: Number(planChannels) || 10000,
-        vodCount: Number(planVod) || 30000,
+        priceUsdt: parsedPrice,
+        durationDays: Math.max(1, Math.floor(Number(planDuration) || 365)),
+        displayOrder: Math.max(1, Math.floor(Number(planDisplayOrder) || 1)),
+        channelsCount: Math.max(0, Math.floor(Number(planChannels) || 10000)),
+        vodCount: Math.max(0, Math.floor(Number(planVod) || 30000)),
         quality: planQuality,
-        devicesCount: Number(planDevices) || 1,
+        devicesCount: Math.max(1, Math.floor(Number(planDevices) || 1)),
         imageUrl: planImage,
         features: planFeaturesText
           .split('\n')
@@ -325,17 +366,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       };
       if (editingPlanId) {
         const res = await api.updateAdminPlan(editingPlanId, payload);
-        setPlans((prev) => prev.map((p) => (p.id === editingPlanId ? res.plan : p)));
+        setPlans((prev) =>
+          sortPlansList(prev.map((p) => (p.id === editingPlanId ? res.plan : p))),
+        );
         notifySuccess('Plan updated successfully.');
       } else {
         const res = await api.createAdminPlan(payload);
-        setPlans((prev) => [res.plan, ...prev]);
+        setPlans((prev) => sortPlansList([...prev, res.plan]));
         notifySuccess('New subscription plan added.');
       }
       setPlanModalOpen(false);
       onDataUpdated();
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : 'Unable to save plan.');
+      setPlanModalError(err instanceof Error ? err.message : 'Unable to save plan.');
     } finally {
       setSavingPlan(false);
     }
@@ -1034,6 +1077,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <table className="w-full text-start text-sm">
                         <thead className="border-b border-zinc-200 bg-zinc-50 text-xs font-semibold text-zinc-600">
                           <tr>
+                            <th className="px-4 py-3 text-start">#</th>
                             <th className="px-4 py-3 text-start">{t('admin.colPlan')}</th>
                             <th className="px-4 py-3 text-start">{t('admin.colCategory')}</th>
                             <th className="px-4 py-3 text-start">{t('admin.colPrice')}</th>
@@ -1044,10 +1088,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-zinc-100">
-                          {(plans || []).map((rawPlan) => {
+                          {sortPlansList(plans || []).map((rawPlan) => {
                             const localized = translatePlan(rawPlan);
                             return (
                               <tr key={rawPlan.id} className="hover:bg-zinc-50/70">
+                                <td className="px-4 py-3 font-mono text-xs font-semibold text-zinc-500 tabular-nums whitespace-nowrap">
+                                  #{rawPlan.displayOrder || 1}
+                                </td>
                                 <td className="px-4 py-3">
                                   <div className="flex items-center gap-3">
                                     <img
@@ -2242,6 +2289,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
 
             <form onSubmit={handleSavePlan} className="p-6 space-y-6 max-h-[80vh] overflow-y-auto">
+              {planModalError && (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-800">
+                  {planModalError}
+                </div>
+              )}
               {/* SECTION 1: معلومات الباقة */}
               <div className="space-y-4">
                 <div className="flex items-center gap-2 pb-2 border-b border-zinc-200">
@@ -2271,11 +2323,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </label>
                     <select
                       value={planCategory}
-                      onChange={(e) => setPlanCategory(e.target.value as PlanCategory)}
+                      onChange={(e) => {
+                        const nextCat = e.target.value as PlanCategory;
+                        setPlanCategory(nextCat);
+                        if (!editingPlanId) {
+                          setPlanDisplayOrder(String(getNextDisplayOrder(nextCat)));
+                        }
+                      }}
                       className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm text-zinc-900 focus:border-blue-700 focus:outline-none bg-white"
                     >
                       <option value="top">{t('cat.top')}</option>
                       <option value="popular">{t('cat.popular')}</option>
+                      <option value="new">{t('cat.new')}</option>
+                      <option value="standard">{t('cat.standard')}</option>
                     </select>
                   </div>
                 </div>
@@ -2345,6 +2405,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm font-mono text-zinc-900 focus:border-blue-700 focus:outline-none"
                       placeholder="1"
                     />
+                    {(() => {
+                      const ordersInCat = sortPlansList(
+                        (plans || []).filter((p) => p.category === planCategory),
+                      ).map((p) => p.displayOrder || 1);
+                      if (ordersInCat.length === 0) return null;
+                      return (
+                        <p className="text-[11px] text-zinc-500 mt-1">
+                          {categoryName(planCategory)}: #{ordersInCat.join(', #')}
+                        </p>
+                      );
+                    })()}
                   </div>
                 </div>
               </div>

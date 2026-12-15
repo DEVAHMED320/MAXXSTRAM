@@ -38,13 +38,20 @@ export const Storefront: React.FC<StorefrontProps> = ({
   const localizedPlans = useMemo(() => plans.map(translatePlan), [plans, translatePlan]);
 
   const { topList, compactList } = useMemo(() => {
-    // Sort plans by displayOrder
+    // Sort plans by displayOrder with deterministic tie-breaker
     const sortedPlans = [...localizedPlans].sort((a, b) => {
-      const orderA = a.displayOrder || 999;
-      const orderB = b.displayOrder || 999;
-      return orderA - orderB;
+      const orderA =
+        typeof a.displayOrder === 'number' && Number.isFinite(a.displayOrder) && a.displayOrder > 0
+          ? a.displayOrder
+          : 999;
+      const orderB =
+        typeof b.displayOrder === 'number' && Number.isFinite(b.displayOrder) && b.displayOrder > 0
+          ? b.displayOrder
+          : 999;
+      if (orderA !== orderB) return orderA - orderB;
+      return (a.createdAt || '').localeCompare(b.createdAt || '');
     });
-    
+
     const tops = sortedPlans.filter((p) => p.category === 'top');
     const others = sortedPlans.filter((p) => p.category !== 'top');
     if (filter === 'top') return { topList: tops, compactList: [] };
@@ -52,18 +59,9 @@ export const Storefront: React.FC<StorefrontProps> = ({
     return { topList: [], compactList: others.filter((p) => p.category === filter) };
   }, [localizedPlans, filter]);
 
-  // Cleanup broken images state when plans change
+  // Reset broken plan image flags when plans update so edited images retry loading
   useEffect(() => {
-    const currentPlanIds = new Set(plans.map(p => p.id));
-    setBrokenImages(prev => {
-      const cleaned: Record<string, boolean> = {};
-      Object.keys(prev).forEach(key => {
-        if (key === 'hero' || currentPlanIds.has(key)) {
-          cleaned[key] = prev[key];
-        }
-      });
-      return cleaned;
-    });
+    setBrokenImages((prev): Record<string, boolean> => (prev.hero ? { hero: true } : {}));
   }, [plans]);
 
   // Track plans view
@@ -255,6 +253,8 @@ export const Storefront: React.FC<StorefrontProps> = ({
                   { id: 'all', label: t('catalog.tabAll') },
                   { id: 'top', label: t('catalog.tabTop') },
                   { id: 'popular', label: t('catalog.tabPopular') },
+                  { id: 'new', label: t('cat.new') },
+                  { id: 'standard', label: t('cat.standard') },
                 ] as const
               )
                 .filter(

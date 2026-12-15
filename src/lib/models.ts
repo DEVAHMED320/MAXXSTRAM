@@ -144,6 +144,7 @@ export interface IPlan extends Document {
   priceUsdt: number;
   durationDays: number;
   renewable: boolean;
+  displayOrder?: number;
   channelsCount: number;
   vodCount: number;
   quality: string;
@@ -163,6 +164,7 @@ const PlanSchema = new Schema<IPlan>({
   priceUsdt: { type: Number, required: true },
   durationDays: { type: Number, required: true },
   renewable: { type: Boolean, required: true },
+  displayOrder: { type: Number, default: 1 },
   channelsCount: { type: Number, required: true },
   vodCount: { type: Number, required: true },
   quality: { type: String, required: true },
