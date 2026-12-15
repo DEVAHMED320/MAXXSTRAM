@@ -229,6 +229,9 @@ export const Storefront: React.FC<StorefrontProps> = ({
                 title={t('hero.title')}
                 captionLeft={t('hero.captionLeft')}
                 captionRight={t('hero.captionRight')}
+                mediaUrl={settings.heroMediaUrl}
+                mediaType={settings.heroMediaType}
+                mediaUpdatedAt={settings.heroMediaUpdatedAt}
               />
             </div>
           </div>

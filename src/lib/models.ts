@@ -328,6 +328,9 @@ export interface ISettings extends Document {
   supportEmail: string;
   promoBannerEnabled: boolean;
   promoBannerTitle: string;
+  heroMediaUrl?: string;
+  heroMediaType?: 'video' | 'gif' | 'image';
+  heroMediaUpdatedAt?: number;
 }
 
 const SettingsSchema = new Schema<ISettings>({
@@ -342,6 +345,9 @@ const SettingsSchema = new Schema<ISettings>({
   supportEmail: { type: String, required: true },
   promoBannerEnabled: { type: Boolean, default: true },
   promoBannerTitle: { type: String, default: '' },
+  heroMediaUrl: { type: String, default: '/assets/hero/hero-showcase.mp4' },
+  heroMediaType: { type: String, enum: ['video', 'gif', 'image'], default: 'video' },
+  heroMediaUpdatedAt: { type: Number, default: 0 },
 });
 
 // Visitors Schema (for tracking)

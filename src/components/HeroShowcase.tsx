@@ -1,39 +1,78 @@
-import React, { memo, useState } from 'react';
+import React, { memo, useEffect, useState } from 'react';
 import { Check, Tv } from 'lucide-react';
+
+const DEFAULT_HERO_VIDEO = '/assets/hero/hero-showcase.mp4';
 
 interface HeroShowcaseProps {
   title: string;
   captionLeft: string;
   captionRight: string;
+  mediaUrl?: string;
+  mediaType?: 'video' | 'gif' | 'image';
+  mediaUpdatedAt?: number;
 }
 
 /**
- * Clean, lightweight hero video showcase preserving the exact 16:10 framed
- * placement without image slides or periodic re-renders.
+ * Clean, lightweight hero video/GIF showcase preserving the exact 16:10 framed
+ * placement with cache-busting when updated from Admin Settings.
  */
 export const HeroShowcase: React.FC<HeroShowcaseProps> = memo(({
   title,
   captionLeft,
   captionRight,
+  mediaUrl,
+  mediaType,
+  mediaUpdatedAt,
 }) => {
-  const [videoError, setVideoError] = useState(false);
+  const [mediaError, setMediaError] = useState(false);
+
+  const rawUrl = (mediaUrl || DEFAULT_HERO_VIDEO).trim() || DEFAULT_HERO_VIDEO;
+  const isDataUrl = rawUrl.startsWith('data:');
+  const resolvedUrl =
+    !isDataUrl && mediaUpdatedAt && mediaUpdatedAt > 0
+      ? `${rawUrl}${rawUrl.includes('?') ? '&' : '?'}v=${mediaUpdatedAt}`
+      : rawUrl;
+
+  const lower = rawUrl.toLowerCase();
+  const isGifOrImage =
+    mediaType === 'gif' ||
+    mediaType === 'image' ||
+    lower.startsWith('data:image/') ||
+    /\.(gif|png|jpe?g|webp|avif)(\?|#|$)/i.test(lower);
+
+  useEffect(() => {
+    setMediaError(false);
+  }, [resolvedUrl]);
 
   return (
     <div className="relative rounded-2xl border border-blue-200/80 bg-white p-1.5 sm:p-2 shadow-lg">
       <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl bg-zinc-950">
-        {!videoError ? (
-          <video
-            src="/assets/hero/hero-showcase.mp4"
-            aria-label={title}
-            autoPlay
-            loop
-            muted
-            playsInline
-            preload="auto"
-            disablePictureInPicture
-            onError={() => setVideoError(true)}
-            className="h-full w-full object-cover block"
-          />
+        {!mediaError ? (
+          isGifOrImage ? (
+            <img
+              key={resolvedUrl}
+              src={resolvedUrl}
+              alt={title}
+              decoding="async"
+              fetchPriority="high"
+              onError={() => setMediaError(true)}
+              className="h-full w-full object-contain block"
+            />
+          ) : (
+            <video
+              key={resolvedUrl}
+              src={resolvedUrl}
+              aria-label={title}
+              autoPlay
+              loop
+              muted
+              playsInline
+              preload="auto"
+              disablePictureInPicture
+              onError={() => setMediaError(true)}
+              className="h-full w-full object-contain block"
+            />
+          )
         ) : (
           <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-zinc-100 to-zinc-200 p-4 text-center">
             <Tv className="h-10 w-10 text-blue-600 mb-2" />

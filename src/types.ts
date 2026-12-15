@@ -112,6 +112,9 @@ export interface PlatformSettings {
   supportEmail: string;
   promoBannerEnabled?: boolean;
   promoBannerTitle?: string;
+  heroMediaUrl?: string;
+  heroMediaType?: 'video' | 'gif' | 'image';
+  heroMediaUpdatedAt?: number;
 }
 
 export interface ChatMessage {

@@ -411,6 +411,9 @@ function createSeedStore(): StoreSchema {
       supportEmail: 'support@maxxstram.tv',
       promoBannerEnabled: true,
       promoBannerTitle: '',
+      heroMediaUrl: '/assets/hero/hero-showcase.mp4',
+      heroMediaType: 'video',
+      heroMediaUpdatedAt: 0,
     },
     users: [],
     plans: createDefaultEnglishPlans(now.toISOString()),
@@ -486,6 +489,12 @@ function loadStore(): StoreSchema {
     }
     if (parsed.settings && typeof parsed.settings.promoBannerTitle !== 'string') {
       parsed.settings.promoBannerTitle = '';
+      mutated = true;
+    }
+    if (parsed.settings && typeof parsed.settings.heroMediaUrl !== 'string') {
+      parsed.settings.heroMediaUrl = '/assets/hero/hero-showcase.mp4';
+      parsed.settings.heroMediaType = 'video';
+      parsed.settings.heroMediaUpdatedAt = 0;
       mutated = true;
     }
     if (!Array.isArray(parsed.promoCodes)) {
@@ -2008,6 +2017,7 @@ ${JSON.stringify(payloadForTranslation)}`;
 
   // Public bootstrap
   app.get('/api/public/bootstrap', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     const activePlans = store.plans.filter((p) => p.active);
     const activePromos: PublicPromoInfo[] =
       store.settings.promoBannerEnabled !== false
@@ -4264,6 +4274,32 @@ ${JSON.stringify(payloadForTranslation)}`;
 
   app.put('/api/admin/settings', requireAdmin, async (req, res) => {
     const s = store.settings;
+    const incomingHeroMediaUrl =
+      typeof req.body?.heroMediaUrl === 'string'
+        ? req.body.heroMediaUrl.trim()
+        : undefined;
+    const nextHeroMediaUrl =
+      incomingHeroMediaUrl !== undefined
+        ? incomingHeroMediaUrl || '/assets/hero/hero-showcase.mp4'
+        : s.heroMediaUrl || '/assets/hero/hero-showcase.mp4';
+    const heroMediaChanged = nextHeroMediaUrl !== (s.heroMediaUrl || '/assets/hero/hero-showcase.mp4');
+
+    const inferMediaType = (url: string): 'video' | 'gif' | 'image' => {
+      const lower = url.toLowerCase();
+      if (lower.startsWith('data:image/gif') || /\.gif(\?|#|$)/i.test(lower)) return 'gif';
+      if (lower.startsWith('data:image/') || /\.(png|jpe?g|webp|avif)(\?|#|$)/i.test(lower)) return 'image';
+      return 'video';
+    };
+
+    const nextHeroMediaType: 'video' | 'gif' | 'image' =
+      req.body?.heroMediaType === 'video' ||
+      req.body?.heroMediaType === 'gif' ||
+      req.body?.heroMediaType === 'image'
+        ? req.body.heroMediaType
+        : heroMediaChanged
+          ? inferMediaType(nextHeroMediaUrl)
+          : s.heroMediaType || inferMediaType(nextHeroMediaUrl);
+
     store.settings = {
       brandName:
         typeof req.body?.brandName === 'string' && req.body.brandName.trim()
@@ -4305,6 +4341,9 @@ ${JSON.stringify(payloadForTranslation)}`;
         typeof req.body?.promoBannerTitle === 'string'
           ? req.body.promoBannerTitle.trim().slice(0, 120)
           : s.promoBannerTitle || '',
+      heroMediaUrl: nextHeroMediaUrl,
+      heroMediaType: nextHeroMediaType,
+      heroMediaUpdatedAt: heroMediaChanged ? Date.now() : (s.heroMediaUpdatedAt || 0),
     };
     await flushStoreAndClearCache(true);
     res.json({ settings: store.settings });
