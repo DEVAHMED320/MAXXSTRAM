@@ -7,7 +7,7 @@ Disallow: /admin
 Disallow: /api/
 
 # Sitemap location
-Sitemap: https://maxxstram.tv/sitemap.xml
+Sitemap: https://www.maxxstram.com/sitemap.xml
 
 # Crawl-delay for good bot behavior
 Crawl-delay: 1
