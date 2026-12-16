@@ -331,7 +331,7 @@ export interface ISettings extends Document {
   promoBannerEnabled: boolean;
   promoBannerTitle: string;
   heroMediaUrl?: string;
-  heroMediaType?: 'video' | 'gif' | 'image';
+  heroMediaType?: 'video' | 'gif' | 'image' | 'youtube';
   heroMediaUpdatedAt?: number;
 }
 
@@ -347,8 +347,8 @@ const SettingsSchema = new Schema<ISettings>({
   supportEmail: { type: String, required: true },
   promoBannerEnabled: { type: Boolean, default: true },
   promoBannerTitle: { type: String, default: '' },
-  heroMediaUrl: { type: String, default: '/assets/hero/hero-showcase.mp4' },
-  heroMediaType: { type: String, enum: ['video', 'gif', 'image'], default: 'video' },
+  heroMediaUrl: { type: String, default: 'https://www.youtube.com/embed/aiEFR0g2UPo' },
+  heroMediaType: { type: String, enum: ['video', 'gif', 'image', 'youtube'], default: 'youtube' },
   heroMediaUpdatedAt: { type: Number, default: 0 },
 });
 

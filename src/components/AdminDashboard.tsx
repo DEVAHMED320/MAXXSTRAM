@@ -30,6 +30,14 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
+import {
+  buildYouTubeEmbedUrl,
+  DEFAULT_HERO_YOUTUBE_URL,
+  extractYouTubeVideoId,
+  inferHeroMediaType,
+  LEGACY_DEFAULT_HERO_VIDEO,
+  normalizeHeroMediaInput,
+} from '../lib/heroMedia';
 import { api, setAdminToken } from '../lib/api';
 import { useI18n } from '../lib/i18nWrapper';
 import { AdminAccountsManager } from './AdminAccountsManager';
@@ -114,10 +122,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     supportEmail: '',
     promoBannerEnabled: true,
     promoBannerTitle: '',
-    heroMediaUrl: '/assets/hero/hero-showcase.mp4',
-    heroMediaType: 'video',
+    heroMediaUrl: DEFAULT_HERO_YOUTUBE_URL,
+    heroMediaType: 'youtube',
     heroMediaUpdatedAt: 0,
   });
+  const [youtubeEmbedDraft, setYoutubeEmbedDraft] = useState('');
   const [promos, setPromos] = useState<PromoCode[]>([]);
   const [newPromoCode, setNewPromoCode] = useState('');
   const [newPromoPercent, setNewPromoPercent] = useState('15');
@@ -911,13 +920,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     try {
       const nextForm: PlatformSettings = {
         ...settingsForm,
-        heroMediaUrl: '/assets/hero/hero-showcase.mp4',
-        heroMediaType: 'video',
+        heroMediaUrl: DEFAULT_HERO_YOUTUBE_URL,
+        heroMediaType: 'youtube',
       };
       const res = await api.updateAdminSettings(nextForm);
       setSettingsForm(res.settings);
+      setYoutubeEmbedDraft('');
       onDataUpdated();
-      notifySuccess('Hero media reset to default and old media cleared from database & cache.');
+      notifySuccess('Hero media reset to default YouTube video and old media cleared from database & cache.');
     } catch (err) {
       setBannerError(err instanceof Error ? err.message : 'Unable to reset hero media.');
     } finally {
@@ -2273,22 +2283,44 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         </div>
                       </div>
 
-                      {/* Hero Video / GIF Management */}
+                      {/* Hero Video / GIF / YouTube Management */}
                       <div className="rounded-2xl border border-zinc-200 bg-[#FAFAFA] p-5 space-y-3.5">
                         <div className="flex items-center justify-between gap-2">
-                          <p className="text-xs font-semibold text-zinc-800">Hero Video / GIF (4K / HD)</p>
+                          <p className="text-xs font-semibold text-zinc-800">Hero Video / YouTube / GIF (4K / 1080p)</p>
                           <span className="rounded-md bg-blue-50 border border-blue-200 px-2 py-0.5 text-[10px] font-bold uppercase text-blue-700">
-                            {(settingsForm.heroMediaType || 'video') === 'gif'
-                              ? 'GIF'
-                              : settingsForm.heroMediaType === 'image'
-                                ? 'IMAGE'
-                                : 'VIDEO'}
+                            {extractYouTubeVideoId(settingsForm.heroMediaUrl || '') ||
+                            settingsForm.heroMediaType === 'youtube' ||
+                            settingsForm.heroMediaUrl === LEGACY_DEFAULT_HERO_VIDEO
+                              ? 'YOUTUBE'
+                              : settingsForm.heroMediaType === 'gif'
+                                ? 'GIF'
+                                : settingsForm.heroMediaType === 'image'
+                                  ? 'IMAGE'
+                                  : 'VIDEO'}
                           </span>
                         </div>
 
-                        <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-zinc-200 bg-zinc-950">
+                        <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-zinc-200 bg-zinc-950">
                           {(() => {
-                            const url = (settingsForm.heroMediaUrl || '/assets/hero/hero-showcase.mp4').trim();
+                            const rawUrl = (settingsForm.heroMediaUrl || '').trim();
+                            const url =
+                              !rawUrl || rawUrl === LEGACY_DEFAULT_HERO_VIDEO
+                                ? DEFAULT_HERO_YOUTUBE_URL
+                                : rawUrl;
+                            const ytId = extractYouTubeVideoId(url);
+                            if (ytId) {
+                              return (
+                                <iframe
+                                  key={ytId}
+                                  src={buildYouTubeEmbedUrl(ytId)}
+                                  title="Hero YouTube preview"
+                                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                                  referrerPolicy="strict-origin-when-cross-origin"
+                                  allowFullScreen
+                                  className="h-full w-full border-0 pointer-events-none select-none"
+                                />
+                              );
+                            }
                             const lower = url.toLowerCase();
                             const isGifOrImage =
                               settingsForm.heroMediaType === 'gif' ||
@@ -2320,9 +2352,71 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           })()}
                         </div>
 
+                        {/* YouTube Embed Code / URL Integration */}
+                        <div className="rounded-xl border border-zinc-200 bg-white p-3 space-y-2">
+                          <label className="block text-[11px] font-semibold text-zinc-700">
+                            YouTube Embed Code (&lt;iframe&gt;) or Video Link
+                          </label>
+                          <textarea
+                            rows={2}
+                            value={youtubeEmbedDraft}
+                            onChange={(e) => {
+                              const raw = e.target.value;
+                              setYoutubeEmbedDraft(raw);
+                              const ytId = extractYouTubeVideoId(raw);
+                              if (ytId) {
+                                setSettingsForm((p) => ({
+                                  ...p,
+                                  heroMediaUrl: `https://www.youtube.com/embed/${ytId}`,
+                                  heroMediaType: 'youtube',
+                                }));
+                              }
+                            }}
+                            placeholder='<iframe src="https://www.youtube.com/embed/..." ...></iframe> or https://youtu.be/...'
+                            className="w-full rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-2 text-[11px] font-mono text-zinc-900 focus:border-blue-700 focus:bg-white focus:outline-none"
+                          />
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-[10px] text-zinc-500">
+                              Auto-plays 1080p uncropped in 16:9 without YouTube controls.
+                            </span>
+                            <button
+                              type="button"
+                              disabled={savingSettings || !extractYouTubeVideoId(youtubeEmbedDraft)}
+                              onClick={async () => {
+                                const ytId = extractYouTubeVideoId(youtubeEmbedDraft);
+                                if (!ytId) return;
+                                const nextForm: PlatformSettings = {
+                                  ...settingsForm,
+                                  heroMediaUrl: `https://www.youtube.com/embed/${ytId}`,
+                                  heroMediaType: 'youtube',
+                                };
+                                setSettingsForm(nextForm);
+                                setSavingSettings(true);
+                                setBannerError('');
+                                try {
+                                  const res = await api.updateAdminSettings(nextForm);
+                                  setSettingsForm(res.settings);
+                                  setYoutubeEmbedDraft('');
+                                  onDataUpdated();
+                                  notifySuccess('YouTube video integrated and saved to database.');
+                                } catch (err) {
+                                  setBannerError(
+                                    err instanceof Error ? err.message : 'Unable to save YouTube video.',
+                                  );
+                                } finally {
+                                  setSavingSettings(false);
+                                }
+                              }}
+                              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-blue-700 px-3 text-[11px] font-semibold text-white hover:bg-blue-800 disabled:opacity-40"
+                            >
+                              Apply & Save YouTube
+                            </button>
+                          </div>
+                        </div>
+
                         <div>
                           <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
-                            Direct Video / GIF URL (for 4K or CDN links)
+                            Direct Video / GIF / YouTube URL
                           </label>
                           <input
                             type="text"
@@ -2332,21 +2426,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 : settingsForm.heroMediaUrl || ''
                             }
                             onChange={(e) => {
-                              const val = e.target.value;
-                              const lower = val.toLowerCase();
-                              const inferred: 'video' | 'gif' | 'image' =
-                                /\.gif(\?|#|$)/i.test(lower)
-                                  ? 'gif'
-                                  : /\.(png|jpe?g|webp|avif)(\?|#|$)/i.test(lower)
-                                    ? 'image'
-                                    : 'video';
+                              const raw = e.target.value;
+                              const normalized = normalizeHeroMediaInput(raw);
+                              const inferred = inferHeroMediaType(normalized);
                               setSettingsForm((p) => ({
                                 ...p,
-                                heroMediaUrl: val,
+                                heroMediaUrl: normalized,
                                 heroMediaType: inferred,
                               }));
                             }}
-                            placeholder="https://.../hero-4k.mp4 or .gif"
+                            placeholder="https://www.youtube.com/embed/... or https://.../hero-4k.mp4"
                             className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs font-mono text-zinc-900 focus:border-blue-700 focus:outline-none"
                           />
                         </div>
@@ -2364,7 +2453,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           </label>
 
                           {settingsForm.heroMediaUrl &&
-                            settingsForm.heroMediaUrl !== '/assets/hero/hero-showcase.mp4' && (
+                            settingsForm.heroMediaUrl !== DEFAULT_HERO_YOUTUBE_URL && (
                               <button
                                 type="button"
                                 onClick={handleResetHeroMedia}
@@ -2378,7 +2467,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         </div>
 
                         <p className="text-[11px] text-zinc-500 leading-relaxed">
-                          Upload MP4/WebM/GIF (max 3 MB) or paste any 4K video/GIF URL. Saving replaces and removes the previous media from the database & cache.
+                          Paste a YouTube embed code/link, upload MP4/WebM/GIF (max 3 MB), or paste any 4K video/GIF URL. Saving replaces and removes the previous media from the database & cache.
                         </p>
                       </div>
                     </div>

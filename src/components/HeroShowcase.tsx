@@ -1,20 +1,25 @@
 import React, { memo, useEffect, useState } from 'react';
 import { Check, Tv } from 'lucide-react';
-
-const DEFAULT_HERO_VIDEO = '/assets/hero/hero-showcase.mp4';
+import {
+  buildYouTubeEmbedUrl,
+  DEFAULT_HERO_YOUTUBE_URL,
+  extractYouTubeVideoId,
+  HeroMediaKind,
+  LEGACY_DEFAULT_HERO_VIDEO,
+} from '../lib/heroMedia';
 
 interface HeroShowcaseProps {
   title: string;
   captionLeft: string;
   captionRight: string;
   mediaUrl?: string;
-  mediaType?: 'video' | 'gif' | 'image';
+  mediaType?: HeroMediaKind;
   mediaUpdatedAt?: number;
 }
 
 /**
- * Clean, lightweight hero video/GIF showcase preserving the exact 16:10 framed
- * placement with cache-busting when updated from Admin Settings.
+ * Clean, lightweight hero video/GIF/YouTube showcase preserving a 16:9 uncropped
+ * placement with autoplay and cache-busting when updated from Admin Settings.
  */
 export const HeroShowcase: React.FC<HeroShowcaseProps> = memo(({
   title,
@@ -26,28 +31,46 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = memo(({
 }) => {
   const [mediaError, setMediaError] = useState(false);
 
-  const rawUrl = (mediaUrl || DEFAULT_HERO_VIDEO).trim() || DEFAULT_HERO_VIDEO;
+  const trimmedUrl = (mediaUrl || '').trim();
+  const rawUrl =
+    !trimmedUrl || trimmedUrl === LEGACY_DEFAULT_HERO_VIDEO
+      ? DEFAULT_HERO_YOUTUBE_URL
+      : trimmedUrl;
+  const youtubeId = extractYouTubeVideoId(rawUrl);
+  const youtubeEmbedUrl = youtubeId ? buildYouTubeEmbedUrl(youtubeId) : null;
+
   const isDataUrl = rawUrl.startsWith('data:');
   const resolvedUrl =
-    !isDataUrl && mediaUpdatedAt && mediaUpdatedAt > 0
+    !youtubeId && !isDataUrl && mediaUpdatedAt && mediaUpdatedAt > 0
       ? `${rawUrl}${rawUrl.includes('?') ? '&' : '?'}v=${mediaUpdatedAt}`
       : rawUrl;
 
   const lower = rawUrl.toLowerCase();
   const isGifOrImage =
-    mediaType === 'gif' ||
-    mediaType === 'image' ||
-    lower.startsWith('data:image/') ||
-    /\.(gif|png|jpe?g|webp|avif)(\?|#|$)/i.test(lower);
+    !youtubeId &&
+    (mediaType === 'gif' ||
+      mediaType === 'image' ||
+      lower.startsWith('data:image/') ||
+      /\.(gif|png|jpe?g|webp|avif)(\?|#|$)/i.test(lower));
 
   useEffect(() => {
     setMediaError(false);
-  }, [resolvedUrl]);
+  }, [resolvedUrl, youtubeEmbedUrl]);
 
   return (
     <div className="relative rounded-2xl border border-blue-200/80 bg-white p-1.5 sm:p-2 shadow-lg">
-      <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl bg-zinc-950">
-        {!mediaError ? (
+      <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-zinc-950">
+        {youtubeEmbedUrl ? (
+          <iframe
+            key={youtubeEmbedUrl}
+            src={youtubeEmbedUrl}
+            title={title || 'YouTube video player'}
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+            referrerPolicy="strict-origin-when-cross-origin"
+            allowFullScreen
+            className="h-full w-full border-0 pointer-events-none select-none"
+          />
+        ) : !mediaError ? (
           isGifOrImage ? (
             <img
               key={resolvedUrl}

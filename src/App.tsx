@@ -40,8 +40,8 @@ const DEFAULT_SETTINGS: PlatformSettings = {
   supportEmail: 'support@maxxstram.tv',
   promoBannerEnabled: true,
   promoBannerTitle: '',
-  heroMediaUrl: '/assets/hero/hero-showcase.mp4',
-  heroMediaType: 'video',
+  heroMediaUrl: 'https://www.youtube.com/embed/aiEFR0g2UPo',
+  heroMediaType: 'youtube',
   heroMediaUpdatedAt: 0,
 };
 

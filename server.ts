@@ -6,6 +6,12 @@ import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import dotenv from 'dotenv';
 import express from 'express';
 import { connectDB } from './src/lib/mongodb.ts';
+import {
+  DEFAULT_HERO_YOUTUBE_URL,
+  type HeroMediaKind,
+  inferHeroMediaType,
+  normalizeHeroMediaInput,
+} from './src/lib/heroMedia.ts';
 import type {
   AccountCredentials,
   AdminOverviewData,
@@ -413,8 +419,8 @@ function createSeedStore(): StoreSchema {
       supportEmail: 'support@maxxstram.tv',
       promoBannerEnabled: true,
       promoBannerTitle: '',
-      heroMediaUrl: '/assets/hero/hero-showcase.mp4',
-      heroMediaType: 'video',
+      heroMediaUrl: DEFAULT_HERO_YOUTUBE_URL,
+      heroMediaType: 'youtube',
       heroMediaUpdatedAt: 0,
     },
     users: [],
@@ -494,8 +500,8 @@ function loadStore(): StoreSchema {
       mutated = true;
     }
     if (parsed.settings && typeof parsed.settings.heroMediaUrl !== 'string') {
-      parsed.settings.heroMediaUrl = '/assets/hero/hero-showcase.mp4';
-      parsed.settings.heroMediaType = 'video';
+      parsed.settings.heroMediaUrl = DEFAULT_HERO_YOUTUBE_URL;
+      parsed.settings.heroMediaType = 'youtube';
       parsed.settings.heroMediaUpdatedAt = 0;
       mutated = true;
     }
@@ -4588,29 +4594,26 @@ ${JSON.stringify(payloadForTranslation)}`;
     const s = store.settings;
     const incomingHeroMediaUrl =
       typeof req.body?.heroMediaUrl === 'string'
-        ? req.body.heroMediaUrl.trim()
+        ? normalizeHeroMediaInput(req.body.heroMediaUrl)
         : undefined;
     const nextHeroMediaUrl =
       incomingHeroMediaUrl !== undefined
-        ? incomingHeroMediaUrl || '/assets/hero/hero-showcase.mp4'
-        : s.heroMediaUrl || '/assets/hero/hero-showcase.mp4';
-    const heroMediaChanged = nextHeroMediaUrl !== (s.heroMediaUrl || '/assets/hero/hero-showcase.mp4');
+        ? incomingHeroMediaUrl || DEFAULT_HERO_YOUTUBE_URL
+        : s.heroMediaUrl || DEFAULT_HERO_YOUTUBE_URL;
+    const heroMediaChanged = nextHeroMediaUrl !== (s.heroMediaUrl || DEFAULT_HERO_YOUTUBE_URL);
 
-    const inferMediaType = (url: string): 'video' | 'gif' | 'image' => {
-      const lower = url.toLowerCase();
-      if (lower.startsWith('data:image/gif') || /\.gif(\?|#|$)/i.test(lower)) return 'gif';
-      if (lower.startsWith('data:image/') || /\.(png|jpe?g|webp|avif)(\?|#|$)/i.test(lower)) return 'image';
-      return 'video';
-    };
-
-    const nextHeroMediaType: 'video' | 'gif' | 'image' =
-      req.body?.heroMediaType === 'video' ||
-      req.body?.heroMediaType === 'gif' ||
-      req.body?.heroMediaType === 'image'
-        ? req.body.heroMediaType
-        : heroMediaChanged
-          ? inferMediaType(nextHeroMediaUrl)
-          : s.heroMediaType || inferMediaType(nextHeroMediaUrl);
+    const inferredType = inferHeroMediaType(nextHeroMediaUrl);
+    const nextHeroMediaType: HeroMediaKind =
+      inferredType === 'youtube'
+        ? 'youtube'
+        : req.body?.heroMediaType === 'video' ||
+            req.body?.heroMediaType === 'gif' ||
+            req.body?.heroMediaType === 'image' ||
+            req.body?.heroMediaType === 'youtube'
+          ? req.body.heroMediaType
+          : heroMediaChanged
+            ? inferredType
+            : s.heroMediaType || inferredType;
 
     store.settings = {
       brandName:

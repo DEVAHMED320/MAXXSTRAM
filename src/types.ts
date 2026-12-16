@@ -113,7 +113,7 @@ export interface PlatformSettings {
   promoBannerEnabled?: boolean;
   promoBannerTitle?: string;
   heroMediaUrl?: string;
-  heroMediaType?: 'video' | 'gif' | 'image';
+  heroMediaType?: 'video' | 'gif' | 'image' | 'youtube';
   heroMediaUpdatedAt?: number;
 }
 
