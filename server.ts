@@ -12,6 +12,7 @@ import type {
   ChatMessage,
   ChatThread,
   ClientOrderView,
+  PlanCategory,
   PlatformSettings,
   PromoCode,
   PublicPromoInfo,
@@ -578,6 +579,56 @@ async function syncPlanToMongo(plan: SubscriptionPlan): Promise<void> {
   } catch {
     // Non-fatal if MongoDB unavailable
   }
+}
+
+async function syncPlansBulkToMongo(plans: SubscriptionPlan[]): Promise<void> {
+  if (plans.length === 0) return;
+  try {
+    await connectDB();
+    const { Plan } = await import('./src/lib/models.ts');
+    await Plan.bulkWrite(
+      plans.map((plan) => ({
+        updateOne: {
+          filter: { id: plan.id },
+          update: { $set: plan },
+          upsert: true,
+        },
+      })),
+    );
+  } catch {
+    // Non-fatal if MongoDB unavailable
+  }
+}
+
+/**
+ * Normalizes displayOrder sequentially (1, 2, 3, ...) within a single category.
+ * If pinnedPlanId & pinnedOrder are provided, places that plan at pinnedOrder.
+ */
+function normalizeCategoryDisplayOrders(
+  category: PlanCategory,
+  pinnedPlanId?: string,
+  pinnedOrder?: number,
+): SubscriptionPlan[] {
+  const inCategory = sortPlans(store.plans.filter((p) => p.category === category));
+  let ordered = inCategory;
+  if (pinnedPlanId && typeof pinnedOrder === 'number' && Number.isFinite(pinnedOrder)) {
+    const target = inCategory.find((p) => p.id === pinnedPlanId);
+    if (target) {
+      const without = inCategory.filter((p) => p.id !== pinnedPlanId);
+      const insertIdx = Math.max(0, Math.min(without.length, Math.floor(pinnedOrder) - 1));
+      without.splice(insertIdx, 0, target);
+      ordered = without;
+    }
+  }
+  const changed: SubscriptionPlan[] = [];
+  ordered.forEach((plan, idx) => {
+    const nextOrder = idx + 1;
+    if (plan.displayOrder !== nextOrder) {
+      plan.displayOrder = nextOrder;
+    }
+    changed.push(plan);
+  });
+  return changed;
 }
 
 async function persistStoreToMongoNow() {
@@ -3993,9 +4044,9 @@ ${JSON.stringify(payloadForTranslation)}`;
     const imageUrl =
       typeof req.body?.imageUrl === 'string' && req.body.imageUrl.trim()
         ? req.body.imageUrl.trim()
-        : '/src/assets/images/plan_new_vod_1797020912551.jpg';
+        : '/assets/hero/hero-cinema.jpg';
     const features = Array.isArray(req.body?.features)
-      ? req.body.features.filter((f: unknown) => typeof f === 'string' && f.trim()).slice(0, 8)
+      ? req.body.features.filter((f: unknown) => typeof f === 'string' && f.trim()).slice(0, 12)
       : [];
 
     if (
@@ -4029,9 +4080,47 @@ ${JSON.stringify(payloadForTranslation)}`;
     };
 
     store.plans.push(newPlan);
-    await syncPlanToMongo(newPlan);
+    const normalized = normalizeCategoryDisplayOrders(category, newPlan.id, displayOrder);
+    await syncPlansBulkToMongo(normalized);
     await flushStoreAndClearCache(true);
-    res.status(201).json({ plan: newPlan });
+    res.status(201).json({ plan: newPlan, plans: sortPlans(store.plans) });
+  });
+
+  app.put('/api/admin/plans/reorder', requireAdmin, async (req, res) => {
+    await syncStoreFromMongoIfNeeded();
+    const orderedIds: string[] = Array.isArray(req.body?.orderedIds)
+      ? req.body.orderedIds.filter((id: unknown): id is string => typeof id === 'string' && id.trim().length > 0)
+      : [];
+
+    if (orderedIds.length === 0) {
+      res.status(400).json({ error: 'orderedIds array is required.' });
+      return;
+    }
+
+    const orderMap = new Map<string, number>();
+    orderedIds.forEach((id: string, idx: number) => {
+      if (!orderMap.has(id)) {
+        orderMap.set(id, idx + 1);
+      }
+    });
+
+    const affectedCategories = new Set<PlanCategory>();
+    for (const plan of store.plans) {
+      const nextOrder = orderMap.get(plan.id);
+      if (nextOrder !== undefined) {
+        plan.displayOrder = nextOrder;
+        affectedCategories.add(plan.category);
+      }
+    }
+
+    const changedPlans: SubscriptionPlan[] = [];
+    for (const cat of affectedCategories) {
+      changedPlans.push(...normalizeCategoryDisplayOrders(cat));
+    }
+
+    await syncPlansBulkToMongo(changedPlans);
+    await flushStoreAndClearCache(true);
+    res.json({ plans: sortPlans(store.plans) });
   });
 
   app.put('/api/admin/plans/:id', requireAdmin, async (req, res) => {
@@ -4067,22 +4156,25 @@ ${JSON.stringify(payloadForTranslation)}`;
     const nextDevices =
       req.body?.devicesCount !== undefined ? Number(req.body.devicesCount) : existing.devicesCount;
 
+    const nextCategory: PlanCategory = ['top', 'popular', 'new', 'standard'].includes(req.body?.category)
+      ? req.body.category
+      : existing.category;
+    const nextDisplayOrder =
+      typeof nextOrder === 'number' && Number.isFinite(nextOrder) && nextOrder >= 1
+        ? Math.floor(nextOrder)
+        : existing.displayOrder || 1;
+
     const updated: SubscriptionPlan = {
       ...existing,
       title: nextTitle,
       subtitle: typeof req.body?.subtitle === 'string' ? req.body.subtitle.trim() : existing.subtitle,
-      category: ['top', 'popular', 'new', 'standard'].includes(req.body?.category)
-        ? req.body.category
-        : existing.category,
+      category: nextCategory,
       priceUsdt: nextPrice,
       durationDays:
         Number.isFinite(nextDuration) && nextDuration >= 1
           ? Math.floor(nextDuration)
           : existing.durationDays,
-      displayOrder:
-        typeof nextOrder === 'number' && Number.isFinite(nextOrder) && nextOrder >= 1
-          ? Math.floor(nextOrder)
-          : existing.displayOrder || 1,
+      displayOrder: nextDisplayOrder,
       channelsCount:
         Number.isFinite(nextChannels) && nextChannels >= 0
           ? Math.floor(nextChannels)
@@ -4098,27 +4190,35 @@ ${JSON.stringify(payloadForTranslation)}`;
           ? Math.floor(nextDevices)
           : existing.devicesCount,
       imageUrl:
-        typeof req.body?.imageUrl === 'string' ? req.body.imageUrl.trim() || existing.imageUrl : existing.imageUrl,
+        typeof req.body?.imageUrl === 'string'
+          ? req.body.imageUrl.trim() || '/assets/hero/hero-cinema.jpg'
+          : existing.imageUrl,
       features: Array.isArray(req.body?.features)
-        ? req.body.features.filter((f: unknown) => typeof f === 'string' && f.trim()).slice(0, 8)
+        ? req.body.features.filter((f: unknown) => typeof f === 'string' && f.trim()).slice(0, 12)
         : existing.features,
       active: typeof req.body?.active === 'boolean' ? req.body.active : existing.active,
     };
 
     store.plans[planIdx] = updated;
-    await syncPlanToMongo(updated);
+    const changed = normalizeCategoryDisplayOrders(nextCategory, updated.id, nextDisplayOrder);
+    if (existing.category !== nextCategory) {
+      changed.push(...normalizeCategoryDisplayOrders(existing.category));
+    }
+    await syncPlansBulkToMongo(changed);
     await flushStoreAndClearCache(true);
-    res.json({ plan: updated });
+    res.json({ plan: updated, plans: sortPlans(store.plans) });
   });
 
   app.delete('/api/admin/plans/:id', requireAdmin, async (req, res) => {
     await syncStoreFromMongoIfNeeded();
-    const before = store.plans.length;
-    store.plans = store.plans.filter((p) => p.id !== req.params.id);
-    if (store.plans.length === before) {
+    const targetPlan = store.plans.find((p) => p.id === req.params.id);
+    if (!targetPlan) {
       res.status(404).json({ error: 'Plan not found.' });
       return;
     }
+    store.plans = store.plans.filter((p) => p.id !== req.params.id);
+    const normalized = normalizeCategoryDisplayOrders(targetPlan.category);
+    await syncPlansBulkToMongo(normalized);
     try {
       await connectDB();
       const { Plan } = await import('./src/lib/models.ts');
@@ -4127,7 +4227,7 @@ ${JSON.stringify(payloadForTranslation)}`;
       // Non-fatal
     }
     await flushStoreAndClearCache(true);
-    res.json({ success: true });
+    res.json({ success: true, plans: sortPlans(store.plans) });
   });
 
   app.get('/api/admin/orders', requireAdmin, async (_req, res) => {

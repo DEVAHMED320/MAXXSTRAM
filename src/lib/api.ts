@@ -463,19 +463,25 @@ export const api = {
     features: string[];
     active: boolean;
   }) =>
-    request<{ plan: SubscriptionPlan }>('/api/admin/plans', {
+    request<{ plan: SubscriptionPlan; plans?: SubscriptionPlan[] }>('/api/admin/plans', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
 
   updateAdminPlan: (id: string, payload: Partial<SubscriptionPlan>) =>
-    request<{ plan: SubscriptionPlan }>(`/api/admin/plans/${encodeURIComponent(id)}`, {
+    request<{ plan: SubscriptionPlan; plans?: SubscriptionPlan[] }>(`/api/admin/plans/${encodeURIComponent(id)}`, {
       method: 'PUT',
       body: JSON.stringify(payload),
     }),
 
+  reorderAdminPlans: (orderedIds: string[]) =>
+    request<{ plans: SubscriptionPlan[] }>('/api/admin/plans/reorder', {
+      method: 'PUT',
+      body: JSON.stringify({ orderedIds }),
+    }),
+
   deleteAdminPlan: (id: string) =>
-    request<{ success: boolean }>(`/api/admin/plans/${encodeURIComponent(id)}`, {
+    request<{ success: boolean; plans?: SubscriptionPlan[] }>(`/api/admin/plans/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     }),
 

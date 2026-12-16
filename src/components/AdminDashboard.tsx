@@ -1,12 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import {
+  ArrowDown,
   ArrowLeft,
   ArrowRight,
+  ArrowUp,
   BarChart3,
   CheckCircle2,
   CreditCard,
   Edit3,
   Eye,
+  GripVertical,
   LineChart,
   LogOut,
   MessageSquare,
@@ -160,6 +163,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [planActive, setPlanActive] = useState(true);
   const [savingPlan, setSavingPlan] = useState(false);
   const [planModalError, setPlanModalError] = useState('');
+  const [planCategoryFilter, setPlanCategoryFilter] = useState<'all' | PlanCategory>('all');
+  const [reorderingPlans, setReorderingPlans] = useState(false);
+  const [draggedPlanId, setDraggedPlanId] = useState<string | null>(null);
+  const [dragOverPlanId, setDragOverPlanId] = useState<string | null>(null);
 
   // Settings State
   const [savingSettings, setSavingSettings] = useState(false);
@@ -194,32 +201,66 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     return maxOrder + 1;
   };
 
-  // Image Upload Handler
-  const handlePlanImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Image Upload Handler with automatic client-side resize/compression
+  const handlePlanImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
     setPlanModalError('');
 
-    // Check file type
     if (!file.type.startsWith('image/')) {
       setPlanModalError('Please upload a valid image file');
       return;
     }
 
-    // Check file size (max 2MB)
-    if (file.size > 2 * 1024 * 1024) {
-      setPlanModalError('Image size must be less than 2MB');
+    if (file.size > 5 * 1024 * 1024) {
+      setPlanModalError('Image size must be less than 5MB');
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setPlanImage(reader.result);
+    try {
+      const objectUrl = URL.createObjectURL(file);
+      const img = new Image();
+      await new Promise<void>((resolve, reject) => {
+        img.onload = () => resolve();
+        img.onerror = () => reject(new Error('Failed to load image'));
+        img.src = objectUrl;
+      });
+
+      const maxDim = 800;
+      let { width, height } = img;
+      if (width > maxDim || height > maxDim) {
+        const ratio = Math.min(maxDim / width, maxDim / height);
+        width = Math.max(1, Math.round(width * ratio));
+        height = Math.max(1, Math.round(height * ratio));
       }
-    };
-    reader.readAsDataURL(file);
+
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        URL.revokeObjectURL(objectUrl);
+        throw new Error('Canvas unavailable');
+      }
+      ctx.drawImage(img, 0, 0, width, height);
+      URL.revokeObjectURL(objectUrl);
+
+      let compressed = canvas.toDataURL('image/webp', 0.82);
+      if (!compressed.startsWith('data:image/webp')) {
+        compressed = canvas.toDataURL('image/jpeg', 0.82);
+      }
+      setPlanImage(compressed);
+    } catch {
+      // Fallback to FileReader for formats like SVG or if canvas fails
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          setPlanImage(reader.result);
+        }
+      };
+      reader.readAsDataURL(file);
+    }
   };
 
   // Account Update State
@@ -349,40 +390,51 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     e.preventDefault();
     setPlanModalError('');
     setBannerError('');
+    const trimmedTitle = planTitle.trim();
+    if (!trimmedTitle) {
+      setPlanModalError('Plan title is required.');
+      return;
+    }
     const parsedPrice = Number(planPrice);
     if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) {
       setPlanModalError('Price must be greater than 0.');
       return;
     }
+    const parsedDuration = Number(planDuration);
+    const parsedChannels = Number(planChannels);
+    const parsedVod = Number(planVod);
+    const parsedDevices = Number(planDevices);
+    const parsedOrder = Number(planDisplayOrder);
     setSavingPlan(true);
     try {
       const payload = {
-        title: planTitle,
-        subtitle: planSubtitle,
+        title: trimmedTitle,
+        subtitle: planSubtitle.trim(),
         category: planCategory,
         priceUsdt: parsedPrice,
-        durationDays: Math.max(1, Math.floor(Number(planDuration) || 365)),
-        displayOrder: Math.max(1, Math.floor(Number(planDisplayOrder) || 1)),
-        channelsCount: Math.max(0, Math.floor(Number(planChannels) || 10000)),
-        vodCount: Math.max(0, Math.floor(Number(planVod) || 30000)),
-        quality: planQuality,
-        devicesCount: Math.max(1, Math.floor(Number(planDevices) || 1)),
-        imageUrl: planImage,
+        durationDays: Number.isFinite(parsedDuration) && parsedDuration >= 1 ? Math.floor(parsedDuration) : 365,
+        displayOrder: Number.isFinite(parsedOrder) && parsedOrder >= 1 ? Math.floor(parsedOrder) : 1,
+        channelsCount: Number.isFinite(parsedChannels) && parsedChannels >= 0 ? Math.floor(parsedChannels) : 0,
+        vodCount: Number.isFinite(parsedVod) && parsedVod >= 0 ? Math.floor(parsedVod) : 0,
+        quality: planQuality.trim() || '4K HDR',
+        devicesCount: Number.isFinite(parsedDevices) && parsedDevices >= 1 ? Math.floor(parsedDevices) : 1,
+        imageUrl: planImage.trim(),
         features: planFeaturesText
           .split('\n')
           .map((s) => s.trim())
-          .filter(Boolean),
+          .filter(Boolean)
+          .slice(0, 12),
         active: planActive,
       };
       if (editingPlanId) {
         const res = await api.updateAdminPlan(editingPlanId, payload);
         setPlans((prev) =>
-          sortPlansList(prev.map((p) => (p.id === editingPlanId ? res.plan : p))),
+          sortPlansList(res.plans || prev.map((p) => (p.id === editingPlanId ? res.plan : p))),
         );
         notifySuccess('Plan updated successfully.');
       } else {
         const res = await api.createAdminPlan(payload);
-        setPlans((prev) => sortPlansList([...prev, res.plan]));
+        setPlans((prev) => sortPlansList(res.plans || [...prev, res.plan]));
         notifySuccess('New subscription plan added.');
       }
       setPlanModalOpen(false);
@@ -392,6 +444,61 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     } finally {
       setSavingPlan(false);
     }
+  };
+
+  const commitCategoryOrder = async (reorderedInCat: SubscriptionPlan[]) => {
+    const previousPlans = plans;
+    const orderMap = new Map(reorderedInCat.map((p, idx) => [p.id, idx + 1]));
+    setPlans((prev) =>
+      sortPlansList(
+        prev.map((p) => (orderMap.has(p.id) ? { ...p, displayOrder: orderMap.get(p.id)! } : p)),
+      ),
+    );
+    setReorderingPlans(true);
+    setBannerError('');
+    try {
+      const res = await api.reorderAdminPlans(reorderedInCat.map((p) => p.id));
+      if (res.plans) {
+        setPlans(sortPlansList(res.plans));
+      }
+      onDataUpdated();
+    } catch (err) {
+      setPlans(previousPlans);
+      setBannerError(err instanceof Error ? err.message : 'Unable to reorder plans.');
+    } finally {
+      setReorderingPlans(false);
+    }
+  };
+
+  const handleMovePlan = async (plan: SubscriptionPlan, direction: 'up' | 'down') => {
+    if (reorderingPlans) return;
+    const inCat = sortPlansList((plans || []).filter((p) => p.category === plan.category));
+    const idx = inCat.findIndex((p) => p.id === plan.id);
+    const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+    if (idx === -1 || targetIdx < 0 || targetIdx >= inCat.length) return;
+    const reordered = [...inCat];
+    const [moved] = reordered.splice(idx, 1);
+    reordered.splice(targetIdx, 0, moved);
+    await commitCategoryOrder(reordered);
+  };
+
+  const handleDropPlanOnRow = async (targetPlan: SubscriptionPlan) => {
+    const sourceId = draggedPlanId;
+    setDraggedPlanId(null);
+    setDragOverPlanId(null);
+    if (!sourceId || sourceId === targetPlan.id || reorderingPlans) return;
+    const sourcePlan = plans.find((p) => p.id === sourceId);
+    if (!sourcePlan || sourcePlan.category !== targetPlan.category) return;
+
+    const inCat = sortPlansList((plans || []).filter((p) => p.category === targetPlan.category));
+    const fromIdx = inCat.findIndex((p) => p.id === sourceId);
+    const toIdx = inCat.findIndex((p) => p.id === targetPlan.id);
+    if (fromIdx === -1 || toIdx === -1 || fromIdx === toIdx) return;
+
+    const reordered = [...inCat];
+    const [moved] = reordered.splice(fromIdx, 1);
+    reordered.splice(toIdx, 0, moved);
+    await commitCategoryOrder(reordered);
   };
 
   const handleDeletePlan = async (id: string) => {
@@ -405,8 +512,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
 
     try {
-      await api.deleteAdminPlan(id);
-      setPlans((prev) => prev.filter((p) => p.id !== id));
+      const res = await api.deleteAdminPlan(id);
+      setPlans((prev) => sortPlansList(res.plans || prev.filter((p) => p.id !== id)));
       onDataUpdated();
       notifySuccess('Plan removed.');
     } catch (err) {
@@ -1216,12 +1323,51 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </button>
                   </div>
 
+                  {/* Category Filter Pills */}
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-1.5 rounded-xl bg-zinc-200/60 p-1">
+                      {(['all', 'top', 'popular', 'new', 'standard'] as const).map((cat) => {
+                        const count =
+                          cat === 'all'
+                            ? (plans || []).length
+                            : (plans || []).filter((p) => p.category === cat).length;
+                        const active = planCategoryFilter === cat;
+                        return (
+                          <button
+                            key={cat}
+                            type="button"
+                            onClick={() => setPlanCategoryFilter(cat)}
+                            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                              active
+                                ? 'bg-white text-zinc-900 shadow-sm'
+                                : 'text-zinc-600 hover:text-zinc-900'
+                            }`}
+                          >
+                            <span>{cat === 'all' ? t('admin.filterAll') : categoryName(cat)}</span>
+                            <span
+                              className={`rounded-full px-1.5 py-0.5 text-[10px] font-mono ${
+                                active ? 'bg-blue-100 text-blue-700' : 'bg-zinc-300/70 text-zinc-700'
+                              }`}
+                            >
+                              {count}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {reorderingPlans && (
+                      <span className="text-xs font-medium text-blue-700">
+                        {t('admin.saving')}...
+                      </span>
+                    )}
+                  </div>
+
                   <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white">
                     <div className="overflow-x-auto">
                       <table className="w-full text-start text-sm">
                         <thead className="border-b border-zinc-200 bg-zinc-50 text-xs font-semibold text-zinc-600">
                           <tr>
-                            <th className="px-4 py-3 text-start">#</th>
+                            <th className="px-4 py-3 text-start"># / Ordre</th>
                             <th className="px-4 py-3 text-start">{t('admin.colPlan')}</th>
                             <th className="px-4 py-3 text-start">{t('admin.colCategory')}</th>
                             <th className="px-4 py-3 text-start">{t('admin.colPrice')}</th>
@@ -1232,75 +1378,163 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-zinc-100">
-                          {sortPlansList(plans || []).map((rawPlan) => {
-                            const localized = translatePlan(rawPlan);
-                            return (
-                              <tr key={rawPlan.id} className="hover:bg-zinc-50/70">
-                                <td className="px-4 py-3 font-mono text-xs font-semibold text-zinc-500 tabular-nums whitespace-nowrap">
-                                  #{rawPlan.displayOrder || 1}
-                                </td>
-                                <td className="px-4 py-3">
-                                  <div className="flex items-center gap-3">
-                                    <img
-                                      src={rawPlan.imageUrl}
-                                      alt={localized.title}
-                                      referrerPolicy="no-referrer"
-                                      className="h-10 w-16 rounded-lg border border-zinc-200 bg-zinc-950 object-contain shrink-0"
-                                    />
-                                    <div className="min-w-0">
-                                      <p className="font-semibold text-zinc-900 truncate max-w-[220px]">
-                                        {localized.title}
-                                      </p>
-                                      <p className="text-xs text-zinc-500">{localized.quality}</p>
+                          {(() => {
+                            const sortedAll = sortPlansList(plans || []);
+                            const visiblePlans =
+                              planCategoryFilter === 'all'
+                                ? sortedAll
+                                : sortedAll.filter((p) => p.category === planCategoryFilter);
+                            const draggedSource = draggedPlanId
+                              ? sortedAll.find((p) => p.id === draggedPlanId)
+                              : null;
+
+                            return visiblePlans.map((rawPlan) => {
+                              const localized = translatePlan(rawPlan);
+                              const sameCatPlans = sortedAll.filter(
+                                (p) => p.category === rawPlan.category,
+                              );
+                              const catIdx = sameCatPlans.findIndex((p) => p.id === rawPlan.id);
+                              const isFirstInCat = catIdx <= 0;
+                              const isLastInCat = catIdx === sameCatPlans.length - 1;
+                              const canDropHere =
+                                Boolean(draggedSource) &&
+                                draggedSource?.id !== rawPlan.id &&
+                                draggedSource?.category === rawPlan.category;
+
+                              return (
+                                <tr
+                                  key={rawPlan.id}
+                                  draggable={!reorderingPlans}
+                                  onDragStart={(e) => {
+                                    setDraggedPlanId(rawPlan.id);
+                                    e.dataTransfer.effectAllowed = 'move';
+                                  }}
+                                  onDragOver={(e) => {
+                                    if (canDropHere) {
+                                      e.preventDefault();
+                                      e.dataTransfer.dropEffect = 'move';
+                                      if (dragOverPlanId !== rawPlan.id) {
+                                        setDragOverPlanId(rawPlan.id);
+                                      }
+                                    }
+                                  }}
+                                  onDragLeave={() => {
+                                    if (dragOverPlanId === rawPlan.id) {
+                                      setDragOverPlanId(null);
+                                    }
+                                  }}
+                                  onDrop={(e) => {
+                                    e.preventDefault();
+                                    handleDropPlanOnRow(rawPlan);
+                                  }}
+                                  onDragEnd={() => {
+                                    setDraggedPlanId(null);
+                                    setDragOverPlanId(null);
+                                  }}
+                                  className={`transition-colors ${
+                                    draggedPlanId === rawPlan.id
+                                      ? 'opacity-50 bg-blue-50/40'
+                                      : dragOverPlanId === rawPlan.id && canDropHere
+                                        ? 'bg-blue-50 ring-2 ring-inset ring-blue-400'
+                                        : 'hover:bg-zinc-50/70'
+                                  }`}
+                                >
+                                  <td className="px-4 py-3 font-mono text-xs font-semibold text-zinc-500 tabular-nums whitespace-nowrap">
+                                    <div className="inline-flex items-center gap-1.5">
+                                      <span
+                                        className="cursor-grab active:cursor-grabbing text-zinc-400 hover:text-zinc-600"
+                                        title="Drag to reorder"
+                                      >
+                                        <GripVertical className="h-3.5 w-3.5" />
+                                      </span>
+                                      <span className="min-w-[24px]">#{rawPlan.displayOrder || 1}</span>
+                                      <div className="inline-flex items-center gap-0.5 ms-1">
+                                        <button
+                                          type="button"
+                                          disabled={isFirstInCat || reorderingPlans}
+                                          onClick={() => handleMovePlan(rawPlan, 'up')}
+                                          className="inline-flex h-6 w-6 items-center justify-center rounded border border-zinc-200 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-30 disabled:pointer-events-none"
+                                          title="Move up"
+                                          aria-label="Move up"
+                                        >
+                                          <ArrowUp className="h-3 w-3" />
+                                        </button>
+                                        <button
+                                          type="button"
+                                          disabled={isLastInCat || reorderingPlans}
+                                          onClick={() => handleMovePlan(rawPlan, 'down')}
+                                          className="inline-flex h-6 w-6 items-center justify-center rounded border border-zinc-200 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-30 disabled:pointer-events-none"
+                                          title="Move down"
+                                          aria-label="Move down"
+                                        >
+                                          <ArrowDown className="h-3 w-3" />
+                                        </button>
+                                      </div>
                                     </div>
-                                  </div>
-                                </td>
-                                <td className="px-4 py-3 text-xs font-medium text-zinc-700 whitespace-nowrap">
-                                  {categoryName(rawPlan.category)}
-                                </td>
-                                <td className="px-4 py-3 font-mono font-bold text-zinc-900 tabular-nums whitespace-nowrap">
-                                  ${rawPlan.priceUsdt}
-                                </td>
-                                <td className="px-4 py-3 font-mono text-xs text-zinc-600 tabular-nums whitespace-nowrap">
-                                  +{rawPlan.channelsCount.toLocaleString()} / +
-                                  {rawPlan.vodCount.toLocaleString()}
-                                </td>
-                                <td className="px-4 py-3 font-mono text-xs font-semibold text-zinc-900 tabular-nums">
-                                  {rawPlan.salesCount}
-                                </td>
-                                <td className="px-4 py-3 text-xs whitespace-nowrap">
-                                  <span
-                                    className={`font-semibold ${
-                                      rawPlan.active ? 'text-emerald-700' : 'text-zinc-400'
-                                    }`}
-                                  >
-                                    {rawPlan.active ? t('admin.visible') : t('admin.hidden')}
-                                  </span>
-                                </td>
-                                <td className="px-4 py-3 text-end whitespace-nowrap">
-                                  <div className="inline-flex items-center gap-1.5">
-                                    <button
-                                      type="button"
-                                      onClick={() => openEditPlanModal(rawPlan)}
-                                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"
-                                      aria-label={t('admin.editPlanTitle')}
+                                  </td>
+                                  <td className="px-4 py-3">
+                                    <div className="flex items-center gap-3">
+                                      <img
+                                        src={rawPlan.imageUrl}
+                                        alt={localized.title}
+                                        referrerPolicy="no-referrer"
+                                        className="h-10 w-16 rounded-lg border border-zinc-200 bg-zinc-950 object-contain shrink-0"
+                                      />
+                                      <div className="min-w-0">
+                                        <p className="font-semibold text-zinc-900 truncate max-w-[220px]">
+                                          {localized.title}
+                                        </p>
+                                        <p className="text-xs text-zinc-500">{localized.quality}</p>
+                                      </div>
+                                    </div>
+                                  </td>
+                                  <td className="px-4 py-3 text-xs font-medium text-zinc-700 whitespace-nowrap">
+                                    {categoryName(rawPlan.category)}
+                                  </td>
+                                  <td className="px-4 py-3 font-mono font-bold text-zinc-900 tabular-nums whitespace-nowrap">
+                                    ${rawPlan.priceUsdt}
+                                  </td>
+                                  <td className="px-4 py-3 font-mono text-xs text-zinc-600 tabular-nums whitespace-nowrap">
+                                    +{rawPlan.channelsCount.toLocaleString()} / +
+                                    {rawPlan.vodCount.toLocaleString()}
+                                  </td>
+                                  <td className="px-4 py-3 font-mono text-xs font-semibold text-zinc-900 tabular-nums">
+                                    {rawPlan.salesCount}
+                                  </td>
+                                  <td className="px-4 py-3 text-xs whitespace-nowrap">
+                                    <span
+                                      className={`font-semibold ${
+                                        rawPlan.active ? 'text-emerald-700' : 'text-zinc-400'
+                                      }`}
                                     >
-                                      <Edit3 className="h-3.5 w-3.5" />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => handleDeletePlan(rawPlan.id)}
-                                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 text-zinc-600 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200"
-                                      aria-label={t('admin.deletePlan')}
-                                      title={t('admin.deletePlan')}
-                                    >
-                                      <Trash2 className="h-3.5 w-3.5" />
-                                    </button>
-                                  </div>
-                                </td>
-                              </tr>
-                            );
-                          })}
+                                      {rawPlan.active ? t('admin.visible') : t('admin.hidden')}
+                                    </span>
+                                  </td>
+                                  <td className="px-4 py-3 text-end whitespace-nowrap">
+                                    <div className="inline-flex items-center gap-1.5">
+                                      <button
+                                        type="button"
+                                        onClick={() => openEditPlanModal(rawPlan)}
+                                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"
+                                        aria-label={t('admin.editPlanTitle')}
+                                      >
+                                        <Edit3 className="h-3.5 w-3.5" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDeletePlan(rawPlan.id)}
+                                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 text-zinc-600 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200"
+                                        aria-label={t('admin.deletePlan')}
+                                        title={t('admin.deletePlan')}
+                                      >
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                      </button>
+                                    </div>
+                                  </td>
+                                </tr>
+                              );
+                            });
+                          })()}
                         </tbody>
                       </table>
                     </div>
@@ -2477,7 +2711,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       onChange={(e) => {
                         const nextCat = e.target.value as PlanCategory;
                         setPlanCategory(nextCat);
-                        if (!editingPlanId) {
+                        const editingOrigCat = editingPlanId
+                          ? plans.find((p) => p.id === editingPlanId)?.category
+                          : null;
+                        if (!editingPlanId || (editingOrigCat && editingOrigCat !== nextCat)) {
                           setPlanDisplayOrder(String(getNextDisplayOrder(nextCat)));
                         }
                       }}
@@ -2522,7 +2759,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </label>
                     <input
                       type="number"
-                      min="1"
+                      min="0.5"
                       step="0.5"
                       required
                       value={planPrice}
@@ -2536,7 +2773,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </label>
                     <input
                       type="number"
-                      min="30"
+                      min="1"
                       required
                       value={planDuration}
                       onChange={(e) => setPlanDuration(e.target.value)}
@@ -2669,7 +2906,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         {t('admin.clickToUpload')}
                       </p>
                       <p className="text-[11px] text-zinc-500 mt-1">
-                        PNG, JPG, WEBP {t('admin.maxSize')} 2MB
+                        PNG, JPG, WEBP {t('admin.maxSize')} 5MB (auto-compressed)
                       </p>
                     </div>
                     <input
@@ -2681,12 +2918,36 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </label>
                 </div>
 
+                {/* Image URL input */}
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                    Image URL (optionnel)
+                  </label>
+                  <input
+                    type="text"
+                    value={planImage.startsWith('data:') ? '' : planImage}
+                    onChange={(e) => setPlanImage(e.target.value)}
+                    placeholder="https://... or /assets/..."
+                    className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-xs text-zinc-900 focus:border-blue-700 focus:outline-none"
+                  />
+                </div>
+
                 {/* Image Preview */}
                 {planImage && (
                   <div>
-                    <label className="block text-xs font-semibold text-zinc-700 mb-2">
-                      {t('admin.imagePreview')}
-                    </label>
+                    <div className="flex items-center justify-between mb-2">
+                      <label className="block text-xs font-semibold text-zinc-700">
+                        {t('admin.imagePreview')}
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setPlanImage('')}
+                        className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-rose-600 hover:bg-rose-50"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                        <span>Supprimer l'image</span>
+                      </button>
+                    </div>
                     <div className="rounded-xl border-2 border-zinc-200 bg-zinc-50 p-2">
                       <div className="relative aspect-[16/10] max-h-48 w-full overflow-hidden rounded-lg bg-zinc-950">
                         <img

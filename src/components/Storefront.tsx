@@ -38,8 +38,16 @@ export const Storefront: React.FC<StorefrontProps> = ({
   const localizedPlans = useMemo(() => plans.map(translatePlan), [plans, translatePlan]);
 
   const { topList, compactList } = useMemo(() => {
-    // Sort plans by displayOrder with deterministic tie-breaker
+    const categoryOrder: Record<PlanCategory, number> = {
+      top: 0,
+      popular: 1,
+      new: 2,
+      standard: 3,
+    };
+    // Sort plans by category then displayOrder with deterministic tie-breaker
     const sortedPlans = [...localizedPlans].sort((a, b) => {
+      const catDiff = (categoryOrder[a.category] ?? 9) - (categoryOrder[b.category] ?? 9);
+      if (catDiff !== 0) return catDiff;
       const orderA =
         typeof a.displayOrder === 'number' && Number.isFinite(a.displayOrder) && a.displayOrder > 0
           ? a.displayOrder
