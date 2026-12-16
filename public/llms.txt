@@ -1,0 +1,30 @@
+# Maxxstram (ماكستريم / Maxstream)
+
+> Maxxstram is an international 4K IPTV subscription platform offering annual plans with 18,500+ live TV channels and 68,000+ VOD movies and series, instant activation, and automated USDT payments via Binance Pay.
+
+## Overview
+- **Brand Name:** Maxxstram (also searched as: Maxxstram IPTV, Maxstream, ماكستريم)
+- **Official Website:** https://www.maxxstram.com/
+- **Arabic Version:** https://www.maxxstram.com/?lang=ar
+- **Service Type:** 4K / FHD / HD IPTV Annual Subscriptions
+- **Pricing:** Annual (365-day) plans starting from $6 USDT up to $22 USDT
+- **Payment Method:** Binance Pay (USDT) with instant verification
+- **Availability:** Worldwide (Global)
+- **Supported Devices:** Smart TVs (Samsung, LG, Android TV), Android smartphones & boxes, iOS (iPhone/iPad), Windows/macOS, Amazon Fire Stick, MAG & Xtream Codes / M3U compatible apps
+
+## How Activation Works
+1. **Choose a Plan:** Select an annual 4K IPTV package from the storefront.
+2. **Pay with Binance Pay (USDT):** Send the exact USDT amount via Binance Pay or QR code and upload payment proof.
+3. **Instant Activation:** Receive IPTV credentials (Xtream Codes / M3U) directly in the Client Portal.
+
+## Key Features
+- 18,500+ Live TV Channels (Sports, Cinema, News, Kids, International & Arabic channels)
+- 68,000+ Movies & Series (VOD) updated regularly
+- Anti-Freeze 4K / FHD streaming infrastructure
+- Multi-language interface (English & Arabic)
+- 24/7 customer support via Telegram & Client Portal
+
+## Official Links
+- Storefront (EN): https://www.maxxstram.com/
+- Storefront (AR): https://www.maxxstram.com/?lang=ar
+- Sitemap: https://www.maxxstram.com/sitemap.xml

@@ -59,6 +59,18 @@ function buildContentSignature(plans: SubscriptionPlan[], walletNote: string): s
   return `${Object.keys(EN_MESSAGES).length}::${walletNote}::${planStr}`;
 }
 
+function detectUrlLanguage(): string | null {
+  try {
+    const param = new URLSearchParams(window.location.search).get('lang');
+    if (!param) return null;
+    const short = param.trim().toLowerCase().split('-')[0];
+    if (short === 'ar' || short === 'en') return short;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 function detectInitialBrowserLanguage(): string | null {
   try {
     const raw = (navigator.language || (navigator.languages && navigator.languages[0]) || 'en')
@@ -80,6 +92,8 @@ export const I18nProvider: React.FC<{
   const worldLanguages = useMemo(() => getWorldLanguagesList(), []);
 
   const [lang, setLang] = useState<string>(() => {
+    const urlLang = detectUrlLanguage();
+    if (urlLang) return urlLang;
     const saved = localStorage.getItem(LANG_STORAGE_KEY);
     return saved || 'en';
   });
@@ -95,11 +109,38 @@ export const I18nProvider: React.FC<{
   const lastTranslatedSigRef = useRef<string>('');
   const didAutoDetectOnFirstVisitRef = useRef<boolean>(false);
 
-  const applyDocumentDirection = useCallback((code: string, rtl: boolean) => {
-    document.documentElement.lang = code;
-    document.documentElement.dir = rtl ? 'rtl' : 'ltr';
-    setIsRtl(rtl);
-  }, []);
+  const applyDocumentDirection = useCallback(
+    (code: string, rtl: boolean) => {
+      document.documentElement.lang = code;
+      document.documentElement.dir = rtl ? 'rtl' : 'ltr';
+      setIsRtl(rtl);
+
+      const brand = settings.brandName || 'Maxxstram';
+      const isArabic = code === 'ar' || code.startsWith('ar-');
+      document.title = isArabic
+        ? `اشتراكات IPTV 4K السنوية | ${brand} - الدفع بـ USDT`
+        : `IPTV 4K Annual Plans | ${brand} - Buy with USDT`;
+
+      const descMeta = document.querySelector('meta[name="description"]');
+      if (descMeta) {
+        descMeta.setAttribute(
+          'content',
+          isArabic
+            ? `اشتراكات IPTV 4K بجودة عالية من ${brand}. أكثر من 18,500 قناة مباشرة و68,000 فيلم ومسلسل مع تفعيل فوري عبر Binance Pay (USDT).`
+            : 'Premium 4K IPTV annual subscriptions. 18K+ channels, instant activation, Binance Pay. 365-day plans from $6 USDT. Buy now & stream worldwide.',
+        );
+      }
+
+      const canonical = document.querySelector('link[rel="canonical"]');
+      if (canonical) {
+        canonical.setAttribute(
+          'href',
+          isArabic ? 'https://www.maxxstram.com/?lang=ar' : 'https://www.maxxstram.com/',
+        );
+      }
+    },
+    [settings.brandName],
+  );
 
   const changeLanguage = useCallback(
     async (
@@ -206,13 +247,16 @@ export const I18nProvider: React.FC<{
   useEffect(() => {
     if (plans.length === 0) return;
 
-    const saved = localStorage.getItem(LANG_STORAGE_KEY);
-    if (!saved && !didAutoDetectOnFirstVisitRef.current) {
-      didAutoDetectOnFirstVisitRef.current = true;
-      const detected = detectInitialBrowserLanguage();
-      if (detected) {
-        changeLanguage(detected, undefined, plans, settings.binanceWalletNote);
-        return;
+    const urlLang = detectUrlLanguage();
+    if (!urlLang) {
+      const saved = localStorage.getItem(LANG_STORAGE_KEY);
+      if (!saved && !didAutoDetectOnFirstVisitRef.current) {
+        didAutoDetectOnFirstVisitRef.current = true;
+        const detected = detectInitialBrowserLanguage();
+        if (detected) {
+          changeLanguage(detected, undefined, plans, settings.binanceWalletNote);
+          return;
+        }
       }
     }
 
