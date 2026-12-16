@@ -9,7 +9,7 @@
       "destination": "/api"
     },
     {
-      "source": "/((?!api/|assets/|src/|sitemap\\.xml|robots\\.txt|llms\\.txt|ads\\.txt|favicon\\.svg|google[^/]*\\.html).*)",
+      "source": "/((?!api/|assets/|src/|sitemap\\.xml|robots\\.txt|llms\\.txt|ads\\.txt|favicon\\.svg|410e7bbe65174675821f471e7942a517\\.txt|google[^/]*\\.html).*)",
       "destination": "/index.html"
     }
   ],
