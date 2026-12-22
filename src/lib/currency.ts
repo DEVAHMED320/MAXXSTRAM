@@ -114,3 +114,13 @@ export function formatCurrency(
   }
   return core;
 }
+
+export function formatPerYearLabel(
+  perYearText: string,
+  settings?: Pick<PlatformSettings, 'currency'> | null,
+): string {
+  const code = getActiveCurrency(settings);
+  if (code === 'USD') return perYearText;
+  if (code === 'EUR') return perYearText.replace(/USDT/i, 'EUR');
+  return perYearText.replace(/USDT\s*/i, '');
+}

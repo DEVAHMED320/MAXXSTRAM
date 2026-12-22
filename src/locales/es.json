@@ -156,7 +156,10 @@
     "paypalLoading": "Cargando pago con PayPal y Tarjeta...",
     "paypalLoadError": "No se pudo cargar el SDK de PayPal. Verifica el Client ID.",
     "paypalPaymentError": "Error en el pago con PayPal. Inténtalo de nuevo.",
-    "paypalProcessing": "Confirmando tu pago de PayPal..."
+    "paypalProcessing": "Confirmando tu pago de PayPal...",
+    "paypalOfflineBadge": "Sin conexión",
+    "paypalOfflineTitle": "PayPal / Tarjeta no está disponible ahora",
+    "paypalOfflineDesc": "PayPal aún no está configurado. Por favor usa Binance Pay para completar tu pedido."
   },
   "portal": {
     "greeting": "Bienvenido, {{name}}",

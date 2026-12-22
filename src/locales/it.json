@@ -156,7 +156,10 @@
     "paypalLoading": "Caricamento checkout PayPal e Carta...",
     "paypalLoadError": "Impossibile caricare il SDK PayPal. Verifica il Client ID.",
     "paypalPaymentError": "Errore nel pagamento PayPal. Riprova.",
-    "paypalProcessing": "Conferma pagamento PayPal in corso..."
+    "paypalProcessing": "Conferma pagamento PayPal in corso...",
+    "paypalOfflineBadge": "Offline",
+    "paypalOfflineTitle": "PayPal / Carta è attualmente offline",
+    "paypalOfflineDesc": "La configurazione PayPal non è ancora completa. Usa Binance Pay per completare l'ordine."
   },
   "portal": {
     "greeting": "Benvenuto, {{name}}",

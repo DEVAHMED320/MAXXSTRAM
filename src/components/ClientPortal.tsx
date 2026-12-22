@@ -22,7 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '../lib/api';
-import { formatCurrency } from '../lib/currency';
+import { formatCurrency, formatPerYearLabel } from '../lib/currency';
 import { useI18n } from '../lib/i18nWrapper';
 import type {
   AccountCredentials,
@@ -1263,7 +1263,9 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                         <span className="font-mono text-2xl font-extrabold text-zinc-900 tabular-nums">
                           {formatCurrency(plan.priceUsdt, settings)}
                         </span>
-                        <span className="ms-1 text-[11px] text-zinc-500">{t('plan.perYear')}</span>
+                        <span className="ms-1 text-[11px] text-zinc-500">
+                          {formatPerYearLabel(t('plan.perYear'), settings)}
+                        </span>
                       </div>
                       <button
                         type="button"

@@ -93,9 +93,9 @@ export const BinanceCheckoutModal: React.FC<BinanceCheckoutModalProps> = ({
   const localizedPlan = translatePlan(plan);
 
   const [step, setStep] = useState<'pay' | 'verify' | 'done'>('pay');
-  const paypalAvailable = Boolean(
-    settings.paypalEnabled && settings.paypalClientId?.trim() && settings.paypalHasSecret,
-  );
+  const paypalEnabled = Boolean(settings.paypalEnabled);
+  const paypalConfigured = Boolean(settings.paypalClientId?.trim() && settings.paypalHasSecret);
+  const paypalAvailable = paypalEnabled && paypalConfigured;
   const [paymentMethod, setPaymentMethod] = useState<'binance' | 'paypal'>('binance');
   const [paypalSdkReady, setPaypalSdkReady] = useState(false);
   const [paypalSdkError, setPaypalSdkError] = useState('');
@@ -662,8 +662,8 @@ export const BinanceCheckoutModal: React.FC<BinanceCheckoutModalProps> = ({
                 </div>
               </div>
 
-              {/* Payment Method Switcher (shown only when PayPal is enabled in Admin Settings) */}
-              {paypalAvailable && (
+              {/* Payment Method Switcher (shown whenever PayPal is enabled in Admin Settings) */}
+              {paypalEnabled && (
                 <div className="grid grid-cols-2 gap-2.5">
                   <button
                     type="button"
@@ -694,11 +694,16 @@ export const BinanceCheckoutModal: React.FC<BinanceCheckoutModalProps> = ({
                   >
                     <CreditCard className="h-4 w-4 shrink-0" />
                     <span>{t('checkout.paypalMethodLabel')}</span>
+                    {!paypalConfigured && (
+                      <span className="rounded bg-zinc-200 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-600">
+                        {t('checkout.paypalOfflineBadge')}
+                      </span>
+                    )}
                   </button>
                 </div>
               )}
 
-              {paymentMethod === 'binance' || !paypalAvailable ? (
+              {paymentMethod === 'binance' || !paypalEnabled ? (
                 <>
                   <div className="flex flex-col md:flex-row items-center gap-5 sm:gap-6 rounded-2xl border border-zinc-200 bg-[#FAFAFA] p-4 sm:p-5">
                     <div className="shrink-0 text-center">
@@ -822,7 +827,23 @@ export const BinanceCheckoutModal: React.FC<BinanceCheckoutModalProps> = ({
                     />
                   </div>
 
-                  {!isCustomerAuthed ? (
+                  {!paypalConfigured ? (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50/80 p-4 text-center space-y-2.5">
+                      <p className="text-xs font-bold text-amber-900">
+                        {t('checkout.paypalOfflineTitle')}
+                      </p>
+                      <p className="text-[11px] text-amber-800 leading-relaxed">
+                        {t('checkout.paypalOfflineDesc')}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setPaymentMethod('binance')}
+                        className="inline-flex h-9 items-center justify-center rounded-lg bg-blue-700 px-4 text-xs font-semibold text-white hover:bg-blue-800 transition-colors"
+                      >
+                        Binance Pay (USDT)
+                      </button>
+                    </div>
+                  ) : !isCustomerAuthed ? (
                     <form
                       onSubmit={handlePaypalInlineAuth}
                       className="rounded-xl border border-blue-200 bg-white p-4 space-y-3"

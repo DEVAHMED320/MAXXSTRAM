@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowUpLeft, ArrowUpRight, Check, Tv } from 'lucide-react';
 import { useI18n } from '../lib/i18nWrapper';
 import { Analytics } from '../lib/analytics-api';
-import { formatCurrency } from '../lib/currency';
+import { formatCurrency, formatPerYearLabel } from '../lib/currency';
 import type { PlatformSettings, PlanCategory, SubscriptionPlan, UserProfile } from '../types';
 import { BrandMark } from './BrandMark';
 import { HeroShowcase } from './HeroShowcase';
@@ -352,7 +352,9 @@ export const Storefront: React.FC<StorefrontProps> = ({
                           <span className="font-mono text-2xl font-bold text-zinc-900 tabular-nums">
                             {formatCurrency(plan.priceUsdt, settings)}
                           </span>
-                          <span className="text-xs text-zinc-500">{t('plan.perYear')}</span>
+                          <span className="text-xs text-zinc-500">
+                            {formatPerYearLabel(t('plan.perYear'), settings)}
+                          </span>
                         </div>
                         <button
                           type="button"
@@ -420,7 +422,9 @@ export const Storefront: React.FC<StorefrontProps> = ({
                           <span className="font-mono text-lg font-bold text-zinc-900 tabular-nums">
                             {formatCurrency(plan.priceUsdt, settings)}
                           </span>
-                          <span className="text-[11px] text-zinc-500">{t('plan.perYear')}</span>
+                          <span className="text-[11px] text-zinc-500">
+                            {formatPerYearLabel(t('plan.perYear'), settings)}
+                          </span>
                         </div>
                         <button
                           type="button"

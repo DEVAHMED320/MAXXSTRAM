@@ -156,7 +156,10 @@
     "paypalLoading": "Chargement du module PayPal et Carte...",
     "paypalLoadError": "Impossible de charger le SDK PayPal. Vérifiez le Client ID.",
     "paypalPaymentError": "Erreur lors du paiement PayPal. Veuillez réessayer.",
-    "paypalProcessing": "Confirmation du paiement PayPal..."
+    "paypalProcessing": "Confirmation du paiement PayPal...",
+    "paypalOfflineBadge": "Hors ligne",
+    "paypalOfflineTitle": "PayPal / Carte est actuellement hors ligne",
+    "paypalOfflineDesc": "La configuration PayPal n'est pas encore terminée. Veuillez utiliser Binance Pay."
   },
   "portal": {
     "greeting": "Bienvenue, {{name}}",

@@ -156,7 +156,10 @@
     "paypalLoading": "Loading PayPal & Card checkout...",
     "paypalLoadError": "Unable to load PayPal SDK. Please verify your Client ID in Admin Settings.",
     "paypalPaymentError": "PayPal checkout encountered an error. Please try again.",
-    "paypalProcessing": "Confirming your PayPal payment..."
+    "paypalProcessing": "Confirming your PayPal payment...",
+    "paypalOfflineBadge": "Offline",
+    "paypalOfflineTitle": "PayPal / Card is currently offline",
+    "paypalOfflineDesc": "PayPal payment is not configured yet. Please complete your order using Binance Pay."
   },
   "portal": {
     "greeting": "Welcome, {{name}}",

@@ -156,7 +156,10 @@
     "paypalLoading": "Загрузка оплаты PayPal и Картой...",
     "paypalLoadError": "Не удалось загрузить PayPal SDK. Проверьте Client ID.",
     "paypalPaymentError": "Ошибка оплаты PayPal. Попробуйте снова.",
-    "paypalProcessing": "Подтверждение платежа PayPal..."
+    "paypalProcessing": "Подтверждение платежа PayPal...",
+    "paypalOfflineBadge": "Офлайн",
+    "paypalOfflineTitle": "Оплата PayPal / Картой сейчас недоступна",
+    "paypalOfflineDesc": "Настройка PayPal ещё не завершена. Пожалуйста, используйте Binance Pay."
   },
   "portal": {
     "greeting": "Добро пожаловать, {{name}}",

@@ -156,7 +156,10 @@
     "paypalLoading": "جاري تحميل نافذة PayPal والبطاقة البنكية...",
     "paypalLoadError": "تعذّر تحميل سكريبت PayPal. يرجى التأكد من Client ID في الباراماتر.",
     "paypalPaymentError": "حدث خطأ أثناء الدفع عبر PayPal. يرجى المحاولة مجدداً.",
-    "paypalProcessing": "جاري تأكيد عملية الدفع عبر PayPal..."
+    "paypalProcessing": "جاري تأكيد عملية الدفع عبر PayPal...",
+    "paypalOfflineBadge": "غير متاح",
+    "paypalOfflineTitle": "الدفع عبر PayPal غير متاح حالياً (Offline)",
+    "paypalOfflineDesc": "لم يتم إكمال إعداد مفاتيح PayPal بعد. يرجى استخدام الدفع الفوري عبر Binance Pay."
   },
   "portal": {
     "greeting": "مرحباً، {{name}}",
