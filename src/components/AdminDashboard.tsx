@@ -2478,6 +2478,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             </label>
                             <input
                               type="text"
+                              name="paypal_client_id"
+                              autoComplete="off"
                               value={settingsForm.paypalClientId || ''}
                               onChange={(e) =>
                                 setSettingsForm((p) => ({ ...p, paypalClientId: e.target.value }))
@@ -2501,6 +2503,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           </div>
                           <input
                             type="password"
+                            name="paypal_client_secret"
+                            autoComplete="new-password"
                             value={settingsForm.paypalClientSecret || ''}
                             onChange={(e) =>
                               setSettingsForm((p) => ({ ...p, paypalClientSecret: e.target.value }))
@@ -2514,8 +2518,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           />
                         </div>
 
-                        {/* Important PayPal Setup Notes for Admin */}
-                        <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-[11px] text-amber-950 space-y-1.5">
+                        {/* Complete PayPal Step-by-Step Guide & Important Notes */}
+                        <div className="rounded-lg border border-blue-200 bg-blue-50/70 p-3.5 text-[11px] text-blue-950 space-y-2">
+                          <p className="font-bold text-blue-900">
+                            {t('admin.paypalStepsTitle')}
+                          </p>
+                          <ol className="list-decimal ps-4 space-y-1 text-blue-900/90 leading-relaxed">
+                            <li>{t('admin.paypalStep1')}</li>
+                            <li>{t('admin.paypalStep2')}</li>
+                            <li>{t('admin.paypalStep3')}</li>
+                            <li>{t('admin.paypalStep4')}</li>
+                            <li>{t('admin.paypalStep5')}</li>
+                          </ol>
+                        </div>
+
+                        <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-3.5 text-[11px] text-amber-950 space-y-1.5">
                           <p className="font-bold text-amber-900">
                             {t('admin.paypalNotesTitle')}
                           </p>
@@ -2525,6 +2542,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             <li>{t('admin.paypalNote3')}</li>
                             <li>{t('admin.paypalNote4')}</li>
                             <li>{t('admin.paypalNote5')}</li>
+                            <li>{t('admin.paypalNote6')}</li>
                           </ul>
                         </div>
                       </div>
