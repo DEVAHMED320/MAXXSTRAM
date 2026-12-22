@@ -66,6 +66,13 @@ export interface SubscriptionOrder {
   parentOrderId?: string;
   binanceTxId: string;
   paymentProofDataUrl: string;
+  paymentMethod?: 'binance' | 'paypal';
+  paypalOrderId?: string;
+  paypalCaptureId?: string;
+  paypalPayerEmail?: string;
+  paypalStatus?: string;
+  paypalCurrency?: string;
+  paypalPaidAmount?: number;
   customerNote: string;
   status: OrderStatus;
   activationCode?: string;
@@ -101,6 +108,10 @@ export interface UserProfile {
   createdAt: string;
 }
 
+export type SupportedCurrency = 'USD' | 'EUR' | 'TND';
+
+export type CurrencyRates = Record<SupportedCurrency, number>;
+
 export interface PlatformSettings {
   brandName: string;
   binancePayId: string;
@@ -115,6 +126,13 @@ export interface PlatformSettings {
   heroMediaUrl?: string;
   heroMediaType?: 'video' | 'gif' | 'image' | 'youtube';
   heroMediaUpdatedAt?: number;
+  currency?: SupportedCurrency;
+  currencyRates?: CurrencyRates;
+  paypalEnabled?: boolean;
+  paypalMode?: 'sandbox' | 'live';
+  paypalClientId?: string;
+  paypalClientSecret?: string;
+  paypalHasSecret?: boolean;
 }
 
 export interface ChatMessage {

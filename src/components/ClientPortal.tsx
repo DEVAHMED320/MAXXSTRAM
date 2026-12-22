@@ -22,6 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '../lib/api';
+import { formatCurrency } from '../lib/currency';
 import { useI18n } from '../lib/i18nWrapper';
 import type {
   AccountCredentials,
@@ -617,11 +618,19 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                       className="min-w-0 w-full rounded-2xl border border-zinc-200 bg-white p-4 sm:p-5 flex flex-col justify-between gap-4"
                     >
                       <div className="flex items-start gap-3 sm:gap-4 min-w-0">
-                        <img
-                          src={order.paymentProofDataUrl}
-                          alt={`Proof ${order.orderNumber}`}
-                          className="h-20 w-20 sm:h-24 sm:w-24 shrink-0 rounded-xl border border-zinc-200 object-cover bg-zinc-50"
-                        />
+                        {order.paymentMethod === 'paypal' || !order.paymentProofDataUrl ? (
+                          <div className="h-20 w-20 sm:h-24 sm:w-24 shrink-0 rounded-xl border border-sky-200 bg-sky-50 flex flex-col items-center justify-center gap-1 text-sky-800">
+                            <CreditCard className="h-6 w-6 text-sky-700" />
+                            <span className="font-mono text-[10px] font-bold">PayPal</span>
+                            <span className="text-[9px] font-semibold text-emerald-700">Paid</span>
+                          </div>
+                        ) : (
+                          <img
+                            src={order.paymentProofDataUrl}
+                            alt={`Proof ${order.orderNumber}`}
+                            className="h-20 w-20 sm:h-24 sm:w-24 shrink-0 rounded-xl border border-zinc-200 object-cover bg-zinc-50"
+                          />
+                        )}
                         <div className="flex-1 min-w-0 space-y-1.5">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex items-center gap-1.5">
@@ -675,7 +684,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                           </div>
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-zinc-500 tabular-nums">
                             <span>
-                              ${order.amountUsdt} USDT · {orderDate}
+                              {formatCurrency(order.amountUsdt, settings, { showCode: true })} · {orderDate}
                             </span>
                             {order.promoCode && (
                               <span className="inline-flex items-center rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-700">
@@ -1252,7 +1261,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                     <div className="flex items-center justify-between gap-3 border-t border-zinc-100 bg-zinc-50/60 px-5 py-4">
                       <div>
                         <span className="font-mono text-2xl font-extrabold text-zinc-900 tabular-nums">
-                          ${plan.priceUsdt}
+                          {formatCurrency(plan.priceUsdt, settings)}
                         </span>
                         <span className="ms-1 text-[11px] text-zinc-500">{t('plan.perYear')}</span>
                       </div>

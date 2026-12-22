@@ -333,6 +333,16 @@ export interface ISettings extends Document {
   heroMediaUrl?: string;
   heroMediaType?: 'video' | 'gif' | 'image' | 'youtube';
   heroMediaUpdatedAt?: number;
+  currency?: 'USD' | 'EUR' | 'TND';
+  currencyRates?: {
+    USD: number;
+    EUR: number;
+    TND: number;
+  };
+  paypalEnabled?: boolean;
+  paypalMode?: 'sandbox' | 'live';
+  paypalClientId?: string;
+  paypalClientSecret?: string;
 }
 
 const SettingsSchema = new Schema<ISettings>({
@@ -350,6 +360,16 @@ const SettingsSchema = new Schema<ISettings>({
   heroMediaUrl: { type: String, default: 'https://www.youtube.com/embed/aiEFR0g2UPo' },
   heroMediaType: { type: String, enum: ['video', 'gif', 'image', 'youtube'], default: 'youtube' },
   heroMediaUpdatedAt: { type: Number, default: 0 },
+  currency: { type: String, enum: ['USD', 'EUR', 'TND'], default: 'USD' },
+  currencyRates: {
+    USD: { type: Number, default: 1 },
+    EUR: { type: Number, default: 0.94 },
+    TND: { type: Number, default: 3.12 },
+  },
+  paypalEnabled: { type: Boolean, default: false },
+  paypalMode: { type: String, enum: ['sandbox', 'live'], default: 'sandbox' },
+  paypalClientId: { type: String, default: '' },
+  paypalClientSecret: { type: String, default: '' },
 });
 
 // Visitors Schema (for tracking)

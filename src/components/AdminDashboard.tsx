@@ -50,8 +50,16 @@ import type {
   PlatformSettings,
   PromoCode,
   SubscriptionPlan,
+  SupportedCurrency,
   UserProfile,
 } from '../types';
+import {
+  CURRENCY_META,
+  DEFAULT_CURRENCY_RATES,
+  formatCurrency,
+  normalizeCurrency,
+  normalizeCurrencyRates,
+} from '../lib/currency';
 import { BinanceQrDisplay } from './BinanceQrDisplay';
 import { BrandMark } from './BrandMark';
 import { LanguageSwitcher } from './LanguageSwitcher';
@@ -125,6 +133,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     heroMediaUrl: DEFAULT_HERO_YOUTUBE_URL,
     heroMediaType: 'youtube',
     heroMediaUpdatedAt: 0,
+    currency: 'USD',
+    currencyRates: { ...DEFAULT_CURRENCY_RATES },
+    paypalEnabled: false,
+    paypalMode: 'sandbox',
+    paypalClientId: '',
+    paypalClientSecret: '',
+    paypalHasSecret: false,
   });
   const [youtubeEmbedDraft, setYoutubeEmbedDraft] = useState('');
   const [promos, setPromos] = useState<PromoCode[]>([]);
@@ -133,6 +148,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [newPromoActive, setNewPromoActive] = useState(true);
   const [savingPromo, setSavingPromo] = useState(false);
   const [togglingBanner, setTogglingBanner] = useState(false);
+  const [fetchingRates, setFetchingRates] = useState(false);
   const [loading, setLoading] = useState(true);
   const [bannerError, setBannerError] = useState('');
   const [bannerSuccess, setBannerSuccess] = useState('');
@@ -1219,9 +1235,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <div className="rounded-2xl border border-blue-200 bg-gradient-to-br from-blue-50/70 to-white p-5">
                       <p className="text-xs font-medium text-blue-800">{t('admin.totalRevenue')}</p>
                       <p className="mt-2 font-mono text-3xl font-extrabold text-blue-700 tabular-nums">
-                        ${overview.subscriptions.totalRevenueUsdt.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        {formatCurrency(overview.subscriptions.totalRevenueUsdt, settingsForm, { forceDecimals: true })}
                       </p>
-                      <p className="mt-1 text-[11px] text-zinc-500">USDT · {t('admin.confirmed')}</p>
+                      <p className="mt-1 text-[11px] text-zinc-500">
+                        {normalizeCurrency(settingsForm.currency)} · {t('admin.confirmed')}
+                      </p>
                     </div>
                     <div className="rounded-2xl border border-zinc-200 bg-white p-5">
                       <p className="text-xs font-medium text-zinc-500">{t('admin.totalSold')}</p>
@@ -1264,7 +1282,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <p className="text-xs text-zinc-500 mt-0.5">{t('admin.activatedLedgerDesc')}</p>
                       </div>
                       <span className="font-mono text-xs font-bold text-blue-700 tabular-nums">
-                        {overview.subscriptions.totalSold} · ${overview.subscriptions.totalRevenueUsdt.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT
+                        {overview.subscriptions.totalSold} · {formatCurrency(overview.subscriptions.totalRevenueUsdt, settingsForm, { forceDecimals: true, showCode: true })}
                       </span>
                     </div>
                     <div className="overflow-x-auto">
@@ -1298,7 +1316,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   {item.userName || item.userEmail || '—'}
                                 </td>
                                 <td className="px-4 py-3 font-mono text-xs font-bold text-emerald-700 tabular-nums whitespace-nowrap">
-                                  +${Number(item.amountUsdt).toFixed(2)} USDT
+                                  +{formatCurrency(Number(item.amountUsdt), settingsForm, { forceDecimals: true, showCode: true })}
                                 </td>
                                 <td className="px-4 py-3 text-end font-mono text-xs text-zinc-500 whitespace-nowrap">
                                   {new Date(item.activatedAt).toLocaleDateString()}
@@ -1502,7 +1520,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     {categoryName(rawPlan.category)}
                                   </td>
                                   <td className="px-4 py-3 font-mono font-bold text-zinc-900 tabular-nums whitespace-nowrap">
-                                    ${rawPlan.priceUsdt}
+                                    {formatCurrency(rawPlan.priceUsdt, settingsForm)}
                                   </td>
                                   <td className="px-4 py-3 font-mono text-xs text-zinc-600 tabular-nums whitespace-nowrap">
                                     +{rawPlan.channelsCount.toLocaleString()} / +
@@ -1635,7 +1653,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   )}
                                 </td>
                                 <td className="px-4 py-3 font-mono text-xs font-bold text-zinc-900 tabular-nums">
-                                  <span>${order.amountUsdt}</span>
+                                  <span>{formatCurrency(order.amountUsdt, settingsForm)}</span>
                                   {order.promoCode && (
                                     <span className="block text-[10px] font-semibold text-emerald-700">
                                       {order.promoCode} (-{order.discountPercent || 0}%)
@@ -1643,7 +1661,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   )}
                                 </td>
                                 <td className="px-4 py-3 font-mono text-xs text-zinc-600">
-                                  {order.binanceTxId}
+                                  <div className="flex flex-col gap-1">
+                                    <span
+                                      className={`inline-flex w-fit items-center rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                                        order.paymentMethod === 'paypal'
+                                          ? 'bg-sky-50 text-sky-700 border border-sky-200'
+                                          : 'bg-amber-50 text-amber-800 border border-amber-200'
+                                      }`}
+                                    >
+                                      {order.paymentMethod === 'paypal' ? 'PayPal' : 'Binance Pay'}
+                                    </span>
+                                    <span>{order.binanceTxId}</span>
+                                  </div>
                                 </td>
                                 <td className="px-4 py-3 text-xs font-semibold whitespace-nowrap">
                                   {order.status === 'pending' && (
@@ -2240,6 +2269,266 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         </div>
                       </div>
 
+                      {/* Currency & Exchange Rates */}
+                      <div className="rounded-xl border border-zinc-200 bg-zinc-50/70 p-4 space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <label className="block text-xs font-bold text-zinc-900">
+                              {t('admin.currencyTitle')}
+                            </label>
+                            <p className="text-[11px] text-zinc-500 mt-0.5">
+                              {t('admin.currencyDesc')}
+                            </p>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={fetchingRates}
+                              onClick={async () => {
+                                setFetchingRates(true);
+                                setBannerError('');
+                                try {
+                                  const res = await api.getLiveCurrencyRates();
+                                  setSettingsForm((p) => ({
+                                    ...p,
+                                    currencyRates: normalizeCurrencyRates(res.rates),
+                                  }));
+                                  notifySuccess(t('admin.ratesUpdatedLive'));
+                                } catch (err) {
+                                  setBannerError(
+                                    err instanceof Error ? err.message : 'Unable to fetch live rates.',
+                                  );
+                                } finally {
+                                  setFetchingRates(false);
+                                }
+                              }}
+                              className="inline-flex items-center gap-1.5 rounded-md border border-zinc-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-100 disabled:opacity-50"
+                            >
+                              <RefreshCw className={`h-3 w-3 ${fetchingRates ? 'animate-spin' : ''}`} />
+                              <span>{t('admin.fetchLiveRates')}</span>
+                            </button>
+                            <span className="rounded-md bg-blue-50 border border-blue-200 px-2 py-0.5 font-mono text-[11px] font-semibold text-blue-700">
+                              {t('admin.currencyPreview', {
+                                base: '$15 USD',
+                                converted: formatCurrency(15, settingsForm),
+                              })}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-2.5">
+                          {(['USD', 'EUR', 'TND'] as SupportedCurrency[]).map((code) => {
+                            const meta = CURRENCY_META[code];
+                            const active = normalizeCurrency(settingsForm.currency) === code;
+                            return (
+                              <button
+                                key={code}
+                                type="button"
+                                onClick={() =>
+                                  setSettingsForm((p) => ({
+                                    ...p,
+                                    currency: code,
+                                    currencyRates: normalizeCurrencyRates(p.currencyRates),
+                                  }))
+                                }
+                                className={`flex flex-col items-start rounded-xl border px-3 py-2.5 text-start transition-colors ${
+                                  active
+                                    ? 'border-blue-700 bg-blue-50 text-blue-800 ring-1 ring-blue-700'
+                                    : 'border-zinc-200 bg-white text-zinc-700 hover:border-zinc-300'
+                                }`}
+                              >
+                                <span className="font-mono text-sm font-bold">{meta.code}</span>
+                                <span className="text-[11px] text-zinc-500">
+                                  {code === 'USD'
+                                    ? t('admin.currencyUsdBase')
+                                    : code === 'EUR'
+                                      ? t('admin.currencyEurName')
+                                      : t('admin.currencyTndName')}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                          <div>
+                            <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                              {t('admin.rateEurLabel')}
+                            </label>
+                            <div className="relative">
+                              <input
+                                type="number"
+                                step="0.01"
+                                min="0.01"
+                                value={
+                                  settingsForm.currencyRates?.EUR ?? DEFAULT_CURRENCY_RATES.EUR
+                                }
+                                onChange={(e) => {
+                                  const val = parseFloat(e.target.value);
+                                  if (Number.isFinite(val) && val > 0) {
+                                    setSettingsForm((p) => ({
+                                      ...p,
+                                      currencyRates: {
+                                        ...normalizeCurrencyRates(p.currencyRates),
+                                        EUR: val,
+                                      },
+                                    }));
+                                  }
+                                }}
+                                className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 pe-12 text-sm font-mono text-zinc-900 focus:border-blue-700 focus:outline-none"
+                              />
+                              <span className="pointer-events-none absolute end-3 top-1/2 -translate-y-1/2 font-mono text-xs font-semibold text-zinc-400">
+                                EUR
+                              </span>
+                            </div>
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                              {t('admin.rateTndLabel')}
+                            </label>
+                            <div className="relative">
+                              <input
+                                type="number"
+                                step="0.01"
+                                min="0.01"
+                                value={
+                                  settingsForm.currencyRates?.TND ?? DEFAULT_CURRENCY_RATES.TND
+                                }
+                                onChange={(e) => {
+                                  const val = parseFloat(e.target.value);
+                                  if (Number.isFinite(val) && val > 0) {
+                                    setSettingsForm((p) => ({
+                                      ...p,
+                                      currencyRates: {
+                                        ...normalizeCurrencyRates(p.currencyRates),
+                                        TND: val,
+                                      },
+                                    }));
+                                  }
+                                }}
+                                className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 pe-12 text-sm font-mono text-zinc-900 focus:border-blue-700 focus:outline-none"
+                              />
+                              <span className="pointer-events-none absolute end-3 top-1/2 -translate-y-1/2 font-mono text-xs font-semibold text-zinc-400">
+                                DT
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* PayPal Smart Checkout Configuration */}
+                      <div className="rounded-xl border border-zinc-200 bg-zinc-50/70 p-4 space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div>
+                            <label className="block text-xs font-bold text-zinc-900">
+                              {t('admin.paypalTitle')}
+                            </label>
+                            <p className="text-[11px] text-zinc-500 mt-0.5">
+                              {t('admin.paypalDesc')}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSettingsForm((p) => ({ ...p, paypalEnabled: !p.paypalEnabled }))
+                            }
+                            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                              settingsForm.paypalEnabled
+                                ? 'border-emerald-600 bg-emerald-50 text-emerald-700'
+                                : 'border-zinc-300 bg-white text-zinc-600 hover:bg-zinc-100'
+                            }`}
+                          >
+                            {settingsForm.paypalEnabled ? (
+                              <>
+                                <ToggleRight className="h-4 w-4" />
+                                <span>{t('admin.paypalActive')}</span>
+                              </>
+                            ) : (
+                              <>
+                                <ToggleLeft className="h-4 w-4" />
+                                <span>{t('admin.paypalInactive')}</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          <div>
+                            <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                              {t('admin.paypalModeLabel')}
+                            </label>
+                            <select
+                              value={settingsForm.paypalMode === 'live' ? 'live' : 'sandbox'}
+                              onChange={(e) =>
+                                setSettingsForm((p) => ({
+                                  ...p,
+                                  paypalMode: e.target.value === 'live' ? 'live' : 'sandbox',
+                                }))
+                              }
+                              className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs font-semibold text-zinc-900 focus:border-blue-700 focus:outline-none"
+                            >
+                              <option value="sandbox">{t('admin.paypalSandbox')}</option>
+                              <option value="live">{t('admin.paypalLive')}</option>
+                            </select>
+                          </div>
+
+                          <div className="sm:col-span-2">
+                            <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                              {t('admin.paypalClientIdLabel')}
+                            </label>
+                            <input
+                              type="text"
+                              value={settingsForm.paypalClientId || ''}
+                              onChange={(e) =>
+                                setSettingsForm((p) => ({ ...p, paypalClientId: e.target.value }))
+                              }
+                              placeholder="A..."
+                              className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs font-mono text-zinc-900 focus:border-blue-700 focus:outline-none"
+                            />
+                          </div>
+                        </div>
+
+                        <div>
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <label className="block text-[11px] font-semibold text-zinc-600">
+                              {t('admin.paypalSecretLabel')}
+                            </label>
+                            {settingsForm.paypalHasSecret && (
+                              <span className="rounded bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                                {t('admin.paypalSecretSaved')}
+                              </span>
+                            )}
+                          </div>
+                          <input
+                            type="password"
+                            value={settingsForm.paypalClientSecret || ''}
+                            onChange={(e) =>
+                              setSettingsForm((p) => ({ ...p, paypalClientSecret: e.target.value }))
+                            }
+                            placeholder={
+                              settingsForm.paypalHasSecret
+                                ? t('admin.paypalSecretKeepPlaceholder')
+                                : 'E...'
+                            }
+                            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs font-mono text-zinc-900 focus:border-blue-700 focus:outline-none"
+                          />
+                        </div>
+
+                        {/* Important PayPal Setup Notes for Admin */}
+                        <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-[11px] text-amber-950 space-y-1.5">
+                          <p className="font-bold text-amber-900">
+                            {t('admin.paypalNotesTitle')}
+                          </p>
+                          <ul className="list-disc ps-4 space-y-1 text-amber-900/90 leading-relaxed">
+                            <li>{t('admin.paypalNote1')}</li>
+                            <li>{t('admin.paypalNote2')}</li>
+                            <li>{t('admin.paypalNote3')}</li>
+                            <li>{t('admin.paypalNote4')}</li>
+                            <li>{t('admin.paypalNote5')}</li>
+                          </ul>
+                        </div>
+                      </div>
+
                       <div className="pt-2">
                         <button
                           type="submit"
@@ -2508,18 +2797,49 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
 
             <div className="p-4 sm:p-6 grid grid-cols-1 md:grid-cols-12 gap-5 sm:gap-6 max-h-[82vh] overflow-y-auto">
-              {/* Screenshot Preview */}
+              {/* Screenshot / PayPal Verification Preview */}
               <div className="md:col-span-5 space-y-3 min-w-0">
                 <p className="text-xs font-semibold text-zinc-700">
-                  {t('admin.uploadedScreenshot')}
+                  {selectedOrder.paymentMethod === 'paypal'
+                    ? t('admin.paypalPaymentDetails')
+                    : t('admin.uploadedScreenshot')}
                 </p>
-                <div className="rounded-xl border border-zinc-200 bg-[#FAFAFA] p-2">
-                  <img
-                    src={selectedOrder.paymentProofDataUrl}
-                    alt={`Payment proof ${selectedOrder.orderNumber}`}
-                    className="w-full max-h-[340px] rounded-lg object-contain"
-                  />
-                </div>
+                {selectedOrder.paymentMethod === 'paypal' || !selectedOrder.paymentProofDataUrl ? (
+                  <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-4 space-y-2 text-xs">
+                    <div className="flex items-center gap-2 font-bold text-sky-900">
+                      <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                      <span>PayPal Verified ({selectedOrder.paypalStatus || 'COMPLETED'})</span>
+                    </div>
+                    {selectedOrder.paypalCaptureId && (
+                      <p className="font-mono text-[11px] text-sky-900 break-all">
+                        Capture ID: {selectedOrder.paypalCaptureId}
+                      </p>
+                    )}
+                    {selectedOrder.paypalOrderId && (
+                      <p className="font-mono text-[11px] text-sky-800 break-all">
+                        Order ID: {selectedOrder.paypalOrderId}
+                      </p>
+                    )}
+                    {selectedOrder.paypalPayerEmail && (
+                      <p className="font-mono text-[11px] text-sky-800 break-all">
+                        Payer: {selectedOrder.paypalPayerEmail}
+                      </p>
+                    )}
+                    {selectedOrder.paypalPaidAmount !== undefined && (
+                      <p className="font-mono font-bold text-emerald-700">
+                        Paid: {selectedOrder.paypalPaidAmount} {selectedOrder.paypalCurrency || 'USD'}
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <div className="rounded-xl border border-zinc-200 bg-[#FAFAFA] p-2">
+                    <img
+                      src={selectedOrder.paymentProofDataUrl}
+                      alt={`Payment proof ${selectedOrder.orderNumber}`}
+                      className="w-full max-h-[340px] rounded-lg object-contain"
+                    />
+                  </div>
+                )}
                 <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3 text-xs space-y-1 break-words">
                   <p>
                     <span className="text-zinc-500">{t('admin.customerLabel')}</span>{' '}
@@ -2532,7 +2852,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <p>
                     <span className="text-zinc-500">{t('admin.amountLabel')}</span>{' '}
                     <span className="font-mono font-bold text-zinc-900">
-                      ${selectedOrder.amountUsdt} USDT
+                      {formatCurrency(selectedOrder.amountUsdt, settingsForm, { showCode: true })}
                     </span>
                   </p>
                   <p>

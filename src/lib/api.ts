@@ -415,6 +415,41 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
+  createPaypalOrder: (
+    payload: {
+      planId: string;
+      quantity?: number;
+      promoCode?: string;
+    },
+    authTokenOverride?: string,
+  ) =>
+    request<{ paypalOrderId: string; amount: number; currency: 'USD' | 'EUR' }>(
+      '/api/paypal/create-order',
+      {
+        method: 'POST',
+        headers: authTokenOverride ? { Authorization: `Bearer ${authTokenOverride}` } : undefined,
+        body: JSON.stringify(payload),
+      },
+    ),
+
+  capturePaypalOrder: (
+    payload: {
+      paypalOrderId: string;
+      planId: string;
+      quantity?: number;
+      promoCode?: string;
+      customerNote?: string;
+      isRenewal?: boolean;
+      parentOrderId?: string;
+    },
+    authTokenOverride?: string,
+  ) =>
+    request<{ order: ClientOrderView }>('/api/paypal/capture-order', {
+      method: 'POST',
+      headers: authTokenOverride ? { Authorization: `Bearer ${authTokenOverride}` } : undefined,
+      body: JSON.stringify(payload),
+    }),
+
   getMyOrders: () => request<{ orders: ClientOrderView[] }>('/api/orders/my'),
 
   unlockOrderCredentials: (orderId: string, password: string) =>
@@ -550,6 +585,11 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify(payload),
     }),
+
+  getLiveCurrencyRates: () =>
+    request<{ rates: { USD: number; EUR: number; TND: number }; source: string; updatedAt: string }>(
+      '/api/admin/currency/live-rates',
+    ),
 
   adminSuspendClient: (clientId: string, reason?: string) =>
     request<{ message: string }>(`/api/admin/clients/${encodeURIComponent(clientId)}/suspend`, {

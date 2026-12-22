@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowUpLeft, ArrowUpRight, Check, Tv } from 'lucide-react';
 import { useI18n } from '../lib/i18nWrapper';
 import { Analytics } from '../lib/analytics-api';
+import { formatCurrency } from '../lib/currency';
 import type { PlatformSettings, PlanCategory, SubscriptionPlan, UserProfile } from '../types';
 import { BrandMark } from './BrandMark';
 import { HeroShowcase } from './HeroShowcase';
@@ -349,7 +350,7 @@ export const Storefront: React.FC<StorefrontProps> = ({
                       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-100 pt-4">
                         <div className="flex items-baseline gap-1.5">
                           <span className="font-mono text-2xl font-bold text-zinc-900 tabular-nums">
-                            ${plan.priceUsdt}
+                            {formatCurrency(plan.priceUsdt, settings)}
                           </span>
                           <span className="text-xs text-zinc-500">{t('plan.perYear')}</span>
                         </div>
@@ -417,7 +418,7 @@ export const Storefront: React.FC<StorefrontProps> = ({
                       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-100 pt-3">
                         <div className="flex items-baseline gap-1">
                           <span className="font-mono text-lg font-bold text-zinc-900 tabular-nums">
-                            ${plan.priceUsdt}
+                            {formatCurrency(plan.priceUsdt, settings)}
                           </span>
                           <span className="text-[11px] text-zinc-500">{t('plan.perYear')}</span>
                         </div>

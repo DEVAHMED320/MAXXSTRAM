@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Camera,
   Check,
   CheckCircle2,
   Copy,
+  CreditCard,
   Image as ImageIcon,
   Minus,
   Plus,
@@ -15,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { api, setAuthToken } from '../lib/api';
+import { formatCurrency, getActiveCurrency } from '../lib/currency';
 import { useI18n } from '../lib/i18nWrapper';
 import type { ClientOrderView, PlatformSettings, SubscriptionPlan, UserProfile } from '../types';
 import { BinanceQrDisplay } from './BinanceQrDisplay';
@@ -91,6 +93,14 @@ export const BinanceCheckoutModal: React.FC<BinanceCheckoutModalProps> = ({
   const localizedPlan = translatePlan(plan);
 
   const [step, setStep] = useState<'pay' | 'verify' | 'done'>('pay');
+  const paypalAvailable = Boolean(
+    settings.paypalEnabled && settings.paypalClientId?.trim() && settings.paypalHasSecret,
+  );
+  const [paymentMethod, setPaymentMethod] = useState<'binance' | 'paypal'>('binance');
+  const [paypalSdkReady, setPaypalSdkReady] = useState(false);
+  const [paypalSdkError, setPaypalSdkError] = useState('');
+  const [paypalProcessing, setPaypalProcessing] = useState(false);
+  const paypalContainerRef = useRef<HTMLDivElement | null>(null);
   const [quantity, setQuantity] = useState(1);
   const [promoInput, setPromoInput] = useState('');
   const [appliedPromo, setAppliedPromo] = useState<{
@@ -127,6 +137,228 @@ export const BinanceCheckoutModal: React.FC<BinanceCheckoutModalProps> = ({
   const finalAmountUsdt = appliedPromo
     ? Math.max(0.5, round2(subtotalUsdt - discountAmountUsdt))
     : subtotalUsdt;
+
+  const isCustomerAuthed =
+    (user && user.role === 'customer') || Boolean(testClientSession?.token);
+
+  const latestPaypalPayloadRef = useRef({
+    planId: plan.id,
+    quantity,
+    promoCode: appliedPromo?.code,
+    customerNote,
+    isRenewal,
+    parentOrderId,
+    authToken: testClientSession?.token,
+  });
+  latestPaypalPayloadRef.current = {
+    planId: plan.id,
+    quantity,
+    promoCode: appliedPromo?.code,
+    customerNote,
+    isRenewal,
+    parentOrderId,
+    authToken: testClientSession?.token,
+  };
+
+  const paypalCurrency = getActiveCurrency(settings) === 'EUR' ? 'EUR' : 'USD';
+
+  useEffect(() => {
+    if (
+      !paypalAvailable ||
+      paymentMethod !== 'paypal' ||
+      step !== 'pay' ||
+      !isCustomerAuthed
+    ) {
+      return;
+    }
+
+    const clientId = settings.paypalClientId?.trim();
+    if (!clientId) return;
+
+    let cancelled = false;
+    setPaypalSdkError('');
+
+    const scriptId = 'paypal-js-sdk-script';
+    const expectedSrc = `https://www.paypal.com/sdk/js?client-id=${encodeURIComponent(clientId)}&currency=${paypalCurrency}&intent=capture&enable-funding=card`;
+
+    const existingScript = document.getElementById(scriptId) as HTMLScriptElement | null;
+    if (existingScript && existingScript.src === expectedSrc) {
+      if ((window as any).paypal?.Buttons) {
+        setPaypalSdkReady(true);
+        return;
+      }
+      const onLoad = () => {
+        if (!cancelled) setPaypalSdkReady(true);
+      };
+      const onError = () => {
+        if (!cancelled) {
+          setPaypalSdkReady(false);
+          setPaypalSdkError(t('checkout.paypalLoadError'));
+        }
+      };
+      existingScript.addEventListener('load', onLoad);
+      existingScript.addEventListener('error', onError);
+      return () => {
+        cancelled = true;
+        existingScript.removeEventListener('load', onLoad);
+        existingScript.removeEventListener('error', onError);
+      };
+    }
+
+    if (existingScript && existingScript.src !== expectedSrc) {
+      existingScript.remove();
+      delete (window as any).paypal;
+      setPaypalSdkReady(false);
+    }
+
+    const script = document.createElement('script');
+    script.id = scriptId;
+    script.src = expectedSrc;
+    script.async = true;
+    script.onload = () => {
+      if (!cancelled) setPaypalSdkReady(true);
+    };
+    script.onerror = () => {
+      if (!cancelled) {
+        setPaypalSdkReady(false);
+        setPaypalSdkError(t('checkout.paypalLoadError'));
+      }
+    };
+    document.body.appendChild(script);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    paypalAvailable,
+    paymentMethod,
+    step,
+    isCustomerAuthed,
+    settings.paypalClientId,
+    paypalCurrency,
+    t,
+  ]);
+
+  const onOrderCreatedRef = useRef(onOrderCreated);
+  onOrderCreatedRef.current = onOrderCreated;
+  const paypalLoadErrRef = useRef(t('checkout.paypalLoadError'));
+  paypalLoadErrRef.current = t('checkout.paypalLoadError');
+  const paypalPayErrRef = useRef(t('checkout.paypalPaymentError'));
+  paypalPayErrRef.current = t('checkout.paypalPaymentError');
+
+  useEffect(() => {
+    if (
+      !paypalSdkReady ||
+      paymentMethod !== 'paypal' ||
+      step !== 'pay' ||
+      !isCustomerAuthed ||
+      !paypalContainerRef.current
+    ) {
+      return;
+    }
+
+    const paypalObj = (window as any).paypal;
+    if (!paypalObj?.Buttons) return;
+
+    paypalContainerRef.current.innerHTML = '';
+    const buttons = paypalObj.Buttons({
+      style: {
+        layout: 'vertical',
+        color: 'gold',
+        shape: 'rect',
+        label: 'paypal',
+      },
+      createOrder: async () => {
+        setError('');
+        try {
+          const p = latestPaypalPayloadRef.current;
+          const res = await api.createPaypalOrder(
+            {
+              planId: p.planId,
+              quantity: p.quantity,
+              promoCode: p.promoCode,
+            },
+            p.authToken,
+          );
+          return res.paypalOrderId;
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : paypalPayErrRef.current;
+          setError(msg);
+          throw err;
+        }
+      },
+      onApprove: async (data: { orderID: string }) => {
+        setError('');
+        setPaypalProcessing(true);
+        try {
+          const p = latestPaypalPayloadRef.current;
+          const res = await api.capturePaypalOrder(
+            {
+              paypalOrderId: data.orderID,
+              planId: p.planId,
+              quantity: p.quantity,
+              promoCode: p.promoCode,
+              customerNote: p.customerNote,
+              isRenewal: p.isRenewal,
+              parentOrderId: p.parentOrderId,
+            },
+            p.authToken,
+          );
+          setCreatedOrder(res.order);
+          onOrderCreatedRef.current(res.order);
+          setStep('done');
+        } catch (err) {
+          setError(err instanceof Error ? err.message : 'PayPal payment capture failed.');
+        } finally {
+          setPaypalProcessing(false);
+        }
+      },
+      onError: (err: unknown) => {
+        setError((prev) =>
+          prev ||
+          (err instanceof Error && err.message ? err.message : paypalPayErrRef.current),
+        );
+      },
+    });
+
+    if (buttons.isEligible()) {
+      buttons.render(paypalContainerRef.current).catch(() => {});
+    }
+  }, [paypalSdkReady, paymentMethod, step, isCustomerAuthed]);
+
+  const handlePaypalInlineAuth = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setSubmitting(true);
+    const isAdminTesting = user?.role === 'admin';
+    try {
+      let authRes: { token: string; account: UserProfile };
+      if (authMode === 'register') {
+        authRes = await api.clientRegister({
+          name: name.trim(),
+          email: email.trim(),
+          phone: phone.trim() || undefined,
+          password,
+        });
+      } else {
+        authRes = await api.clientLogin({
+          email: email.trim(),
+          password,
+        });
+      }
+
+      if (isAdminTesting) {
+        setTestClientSession({ token: authRes.token, account: authRes.account });
+      } else {
+        setAuthToken(authRes.token);
+        onUserAuthenticated(authRes.account);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to authenticate.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const handleApplyPromo = async () => {
     const cleaned = promoInput.trim().toUpperCase();
@@ -342,7 +574,7 @@ export const BinanceCheckoutModal: React.FC<BinanceCheckoutModalProps> = ({
                       {t('checkout.accountsQty')}
                     </label>
                     <span className="text-[11px] font-mono text-zinc-500 tabular-nums">
-                      {t('checkout.unitPriceNote', { unit: plan.priceUsdt })}
+                      {formatCurrency(plan.priceUsdt, settings)}
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
@@ -424,99 +656,267 @@ export const BinanceCheckoutModal: React.FC<BinanceCheckoutModalProps> = ({
                   {promoError && <p className="text-[11px] font-medium text-rose-600">{promoError}</p>}
                   {appliedPromo && (
                     <p className="text-[11px] font-semibold text-emerald-700">
-                      {t('checkout.promoApplied', {
-                        code: appliedPromo.code,
-                        percent: appliedPromo.discountPercent,
-                        saved: discountAmountUsdt,
-                      })}
+                      {appliedPromo.code} (-{appliedPromo.discountPercent}% · -{formatCurrency(discountAmountUsdt, settings)})
                     </p>
                   )}
                 </div>
               </div>
 
-              <div className="flex flex-col md:flex-row items-center gap-5 sm:gap-6 rounded-2xl border border-zinc-200 bg-[#FAFAFA] p-4 sm:p-5">
-                <div className="shrink-0 text-center">
-                  <BinanceQrDisplay
-                    payId={settings.binancePayId}
-                    customQrUrl={settings.binanceQrImageUrl}
-                    size={172}
-                  />
-                  <p className="mt-2 text-xs text-zinc-500">{t('checkout.scanQr')}</p>
+              {/* Payment Method Switcher (shown only when PayPal is enabled in Admin Settings) */}
+              {paypalAvailable && (
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError('');
+                      setPaymentMethod('binance');
+                    }}
+                    className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-bold transition-colors ${
+                      paymentMethod === 'binance'
+                        ? 'border-blue-700 bg-blue-50 text-blue-800 ring-1 ring-blue-700'
+                        : 'border-zinc-200 bg-white text-zinc-700 hover:border-zinc-300'
+                    }`}
+                  >
+                    <ShieldCheck className="h-4 w-4 shrink-0" />
+                    <span>Binance Pay (USDT)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError('');
+                      setPaymentMethod('paypal');
+                    }}
+                    className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-bold transition-colors ${
+                      paymentMethod === 'paypal'
+                        ? 'border-blue-700 bg-blue-50 text-blue-800 ring-1 ring-blue-700'
+                        : 'border-zinc-200 bg-white text-zinc-700 hover:border-zinc-300'
+                    }`}
+                  >
+                    <CreditCard className="h-4 w-4 shrink-0" />
+                    <span>{t('checkout.paypalMethodLabel')}</span>
+                  </button>
                 </div>
+              )}
 
-                <div className="flex-1 w-full space-y-4 min-w-0">
+              {paymentMethod === 'binance' || !paypalAvailable ? (
+                <>
+                  <div className="flex flex-col md:flex-row items-center gap-5 sm:gap-6 rounded-2xl border border-zinc-200 bg-[#FAFAFA] p-4 sm:p-5">
+                    <div className="shrink-0 text-center">
+                      <BinanceQrDisplay
+                        payId={settings.binancePayId}
+                        customQrUrl={settings.binanceQrImageUrl}
+                        size={172}
+                      />
+                      <p className="mt-2 text-xs text-zinc-500">{t('checkout.scanQr')}</p>
+                    </div>
+
+                    <div className="flex-1 w-full space-y-4 min-w-0">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 pb-3">
+                        <div>
+                          <span className="text-sm text-zinc-600">{t('checkout.amountToSend')}</span>
+                          {quantity > 1 && (
+                            <p className="text-[11px] text-zinc-500 tabular-nums">
+                              {t('checkout.subtotalLabel', { qty: quantity })} · {formatCurrency(subtotalUsdt, settings)}
+                            </p>
+                          )}
+                        </div>
+                        <div className="text-end">
+                          {appliedPromo && (
+                            <span className="me-2 font-mono text-sm text-zinc-400 line-through tabular-nums">
+                              {formatCurrency(subtotalUsdt, settings)}
+                            </span>
+                          )}
+                          <span className="font-mono text-2xl font-bold text-zinc-900 tabular-nums">
+                            {formatCurrency(finalAmountUsdt, settings, { showCode: true })}
+                          </span>
+                          {getActiveCurrency(settings) !== 'USD' && (
+                            <p className="text-[11px] font-mono text-zinc-500 tabular-nums">
+                              ≈ ${finalAmountUsdt} USDT
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div>
+                        <div className="flex items-center justify-between gap-2 mb-1.5">
+                          <label className="block text-xs font-semibold text-zinc-600">
+                            {t('checkout.payIdLabel')}
+                          </label>
+                          <span className="rounded bg-amber-50 border border-amber-200 px-2 py-0.5 font-mono text-[11px] font-bold text-amber-800">
+                            Maxstram
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+                          <div className="min-w-0 flex-1 rounded-xl border border-zinc-300 bg-white px-3.5 sm:px-4 py-2.5 font-mono text-sm sm:text-base font-bold text-zinc-900 tracking-wide select-all break-all">
+                            {settings.binancePayId}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={handleCopyPayId}
+                            className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-4 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 transition-colors whitespace-nowrap shrink-0"
+                          >
+                            {copiedId ? (
+                              <>
+                                <Check className="h-4 w-4 text-emerald-600" />
+                                <span>{t('checkout.copied')}</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="h-4 w-4" />
+                                <span>{t('checkout.copyId')}</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </div>
+
+                      <p className="text-xs text-zinc-600 leading-relaxed">
+                        {translateWalletNote(settings.binanceWalletNote)}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-1">
+                    <p className="text-xs text-zinc-500">
+                      {t('checkout.durationNote', { days: plan.durationDays })}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setStep('verify')}
+                      className="w-full sm:w-auto inline-flex h-11 items-center justify-center rounded-xl bg-blue-700 px-6 text-sm font-semibold text-white hover:bg-blue-800 transition-colors whitespace-nowrap"
+                    >
+                      {t('checkout.paidNext')}
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <div className="rounded-2xl border border-zinc-200 bg-[#FAFAFA] p-4 sm:p-5 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 pb-3">
                     <div>
-                      <span className="text-sm text-zinc-600">{t('checkout.amountToSend')}</span>
-                      {quantity > 1 && (
-                        <p className="text-[11px] text-zinc-500 tabular-nums">
-                          {t('checkout.subtotalLabel', { qty: quantity })} · ${subtotalUsdt}
+                      <span className="text-sm font-semibold text-zinc-700">
+                        {t('checkout.paypalTotalLabel')}
+                      </span>
+                      {getActiveCurrency(settings) === 'TND' && (
+                        <p className="text-[11px] text-zinc-500">
+                          {t('checkout.paypalUsdChargeNote', { usd: finalAmountUsdt })}
                         </p>
                       )}
                     </div>
                     <div className="text-end">
-                      {appliedPromo && (
-                        <span className="me-2 font-mono text-sm text-zinc-400 line-through tabular-nums">
-                          ${subtotalUsdt}
-                        </span>
-                      )}
                       <span className="font-mono text-2xl font-bold text-zinc-900 tabular-nums">
-                        ${finalAmountUsdt} USDT
+                        {formatCurrency(finalAmountUsdt, settings)}
                       </span>
                     </div>
                   </div>
 
                   <div>
-                    <div className="flex items-center justify-between gap-2 mb-1.5">
-                      <label className="block text-xs font-semibold text-zinc-600">
-                        {t('checkout.payIdLabel')}
-                      </label>
-                      <span className="rounded bg-amber-50 border border-amber-200 px-2 py-0.5 font-mono text-[11px] font-bold text-amber-800">
-                        Maxstram
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
-                      <div className="min-w-0 flex-1 rounded-xl border border-zinc-300 bg-white px-3.5 sm:px-4 py-2.5 font-mono text-sm sm:text-base font-bold text-zinc-900 tracking-wide select-all break-all">
-                        {settings.binancePayId}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={handleCopyPayId}
-                        className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-4 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 transition-colors whitespace-nowrap shrink-0"
-                      >
-                        {copiedId ? (
-                          <>
-                            <Check className="h-4 w-4 text-emerald-600" />
-                            <span>{t('checkout.copied')}</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="h-4 w-4" />
-                            <span>{t('checkout.copyId')}</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
+                    <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                      {t('checkout.noteLabel')}
+                    </label>
+                    <input
+                      type="text"
+                      value={customerNote}
+                      onChange={(e) => setCustomerNote(e.target.value)}
+                      placeholder="e.g. LG Smart TV / IPTV Smarters"
+                      className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-blue-700 focus:outline-none"
+                    />
                   </div>
 
-                  <p className="text-xs text-zinc-600 leading-relaxed">
-                    {translateWalletNote(settings.binanceWalletNote)}
-                  </p>
-                </div>
-              </div>
+                  {!isCustomerAuthed ? (
+                    <form
+                      onSubmit={handlePaypalInlineAuth}
+                      className="rounded-xl border border-blue-200 bg-white p-4 space-y-3"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-bold text-zinc-900">
+                          {t('checkout.paypalLoginRequired')}
+                        </p>
+                        <div className="inline-flex rounded-lg border border-zinc-200 bg-zinc-50 p-0.5 text-[11px]">
+                          <button
+                            type="button"
+                            onClick={() => setAuthMode('register')}
+                            className={`rounded-md px-2.5 py-1 font-semibold ${
+                              authMode === 'register'
+                                ? 'bg-blue-700 text-white'
+                                : 'text-zinc-600'
+                            }`}
+                          >
+                            {t('checkout.newAccountTab')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setAuthMode('login')}
+                            className={`rounded-md px-2.5 py-1 font-semibold ${
+                              authMode === 'login'
+                                ? 'bg-blue-700 text-white'
+                                : 'text-zinc-600'
+                            }`}
+                          >
+                            {t('checkout.existingAccountTab')}
+                          </button>
+                        </div>
+                      </div>
 
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-1">
-                <p className="text-xs text-zinc-500">
-                  {t('checkout.durationNote', { days: plan.durationDays })}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setStep('verify')}
-                  className="w-full sm:w-auto inline-flex h-11 items-center justify-center rounded-xl bg-blue-700 px-6 text-sm font-semibold text-white hover:bg-blue-800 transition-colors whitespace-nowrap"
-                >
-                  {t('checkout.paidNext')}
-                </button>
-              </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        {authMode === 'register' && (
+                          <input
+                            type="text"
+                            required
+                            value={name}
+                            onChange={(e) => setName(e.target.value)}
+                            placeholder={t('auth.namePlaceholder')}
+                            className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-xs text-zinc-900 focus:border-blue-700 focus:outline-none"
+                          />
+                        )}
+                        <input
+                          type="email"
+                          required
+                          value={email}
+                          onChange={(e) => setEmail(e.target.value)}
+                          placeholder={t('auth.emailPlaceholder')}
+                          className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-xs text-zinc-900 focus:border-blue-700 focus:outline-none"
+                        />
+                        <input
+                          type="password"
+                          required
+                          minLength={6}
+                          value={password}
+                          onChange={(e) => setPassword(e.target.value)}
+                          placeholder={t('auth.passwordPlaceholder')}
+                          className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-xs text-zinc-900 focus:border-blue-700 focus:outline-none"
+                        />
+                      </div>
+
+                      <button
+                        type="submit"
+                        disabled={submitting}
+                        className="w-full inline-flex h-10 items-center justify-center rounded-xl bg-blue-700 px-4 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
+                      >
+                        {submitting ? t('admin.saving') : t('checkout.paypalContinueBtn')}
+                      </button>
+                    </form>
+                  ) : (
+                    <div className="space-y-3">
+                      {paypalSdkError && (
+                        <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                          {paypalSdkError}
+                        </div>
+                      )}
+                      {paypalProcessing && (
+                        <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-800">
+                          {t('checkout.paypalProcessing')}
+                        </div>
+                      )}
+                      {!paypalSdkReady && !paypalSdkError && (
+                        <div className="py-6 text-center text-xs text-zinc-500">
+                          {t('checkout.paypalLoading')}
+                        </div>
+                      )}
+                      <div ref={paypalContainerRef} className="min-h-[48px]" />
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
@@ -540,7 +940,9 @@ export const BinanceCheckoutModal: React.FC<BinanceCheckoutModalProps> = ({
                       · {t('checkout.promoSummary', { code: appliedPromo.code, percent: appliedPromo.discountPercent })}
                     </span>
                   )}
-                  <span className="ms-auto font-mono font-bold">${finalAmountUsdt} USDT</span>
+                  <span className="ms-auto font-mono font-bold">
+                    {formatCurrency(finalAmountUsdt, settings, { showCode: true })}
+                  </span>
                 </div>
               </div>
 
@@ -805,7 +1207,7 @@ export const BinanceCheckoutModal: React.FC<BinanceCheckoutModalProps> = ({
                 <div className="flex justify-between gap-4">
                   <span>{t('checkout.amountToSend')}</span>
                   <span className="font-mono font-bold text-zinc-900">
-                    ${createdOrder?.amountUsdt ?? finalAmountUsdt} USDT
+                    {formatCurrency(createdOrder?.amountUsdt ?? finalAmountUsdt, settings, { showCode: true })}
                   </span>
                 </div>
                 <div className="flex justify-between gap-4">

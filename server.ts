@@ -7,6 +7,13 @@ import dotenv from 'dotenv';
 import express from 'express';
 import { connectDB } from './src/lib/mongodb.ts';
 import {
+  convertFromUsd,
+  DEFAULT_CURRENCY,
+  DEFAULT_CURRENCY_RATES,
+  normalizeCurrency,
+  normalizeCurrencyRates,
+} from './src/lib/currency.ts';
+import {
   DEFAULT_HERO_YOUTUBE_URL,
   type HeroMediaKind,
   inferHeroMediaType,
@@ -422,6 +429,12 @@ function createSeedStore(): StoreSchema {
       heroMediaUrl: DEFAULT_HERO_YOUTUBE_URL,
       heroMediaType: 'youtube',
       heroMediaUpdatedAt: 0,
+      currency: DEFAULT_CURRENCY,
+      currencyRates: { ...DEFAULT_CURRENCY_RATES },
+      paypalEnabled: false,
+      paypalMode: 'sandbox',
+      paypalClientId: '',
+      paypalClientSecret: '',
     },
     users: [],
     plans: createDefaultEnglishPlans(now.toISOString()),
@@ -504,6 +517,36 @@ function loadStore(): StoreSchema {
       parsed.settings.heroMediaType = 'youtube';
       parsed.settings.heroMediaUpdatedAt = 0;
       mutated = true;
+    }
+    if (parsed.settings) {
+      const normalizedCurrency = normalizeCurrency(parsed.settings.currency);
+      const normalizedRates = normalizeCurrencyRates(parsed.settings.currencyRates);
+      if (
+        parsed.settings.currency !== normalizedCurrency ||
+        !parsed.settings.currencyRates ||
+        parsed.settings.currencyRates.EUR !== normalizedRates.EUR ||
+        parsed.settings.currencyRates.TND !== normalizedRates.TND
+      ) {
+        parsed.settings.currency = normalizedCurrency;
+        parsed.settings.currencyRates = normalizedRates;
+        mutated = true;
+      }
+      if (typeof parsed.settings.paypalEnabled !== 'boolean') {
+        parsed.settings.paypalEnabled = false;
+        mutated = true;
+      }
+      if (parsed.settings.paypalMode !== 'live' && parsed.settings.paypalMode !== 'sandbox') {
+        parsed.settings.paypalMode = 'sandbox';
+        mutated = true;
+      }
+      if (typeof parsed.settings.paypalClientId !== 'string') {
+        parsed.settings.paypalClientId = '';
+        mutated = true;
+      }
+      if (typeof parsed.settings.paypalClientSecret !== 'string') {
+        parsed.settings.paypalClientSecret = '';
+        mutated = true;
+      }
     }
     if (!Array.isArray(parsed.promoCodes)) {
       parsed.promoCodes = [];
@@ -2145,7 +2188,11 @@ ${JSON.stringify(payloadForTranslation)}`;
         : [];
     res.json({
       plans: activePlans,
-      settings: store.settings,
+      settings: {
+        ...store.settings,
+        paypalClientSecret: undefined,
+        paypalHasSecret: Boolean(store.settings.paypalClientSecret),
+      },
       activePromos,
     });
   });
@@ -3625,6 +3672,303 @@ ${JSON.stringify(payloadForTranslation)}`;
     }
   });
 
+  // PayPal Smart Checkout API (requires authenticated customer)
+  const getPaypalBase = (mode?: 'sandbox' | 'live') =>
+    mode === 'live' ? 'https://api-m.paypal.com' : 'https://api-m.sandbox.paypal.com';
+
+  const fetchPaypalAccessToken = async (
+    clientId: string,
+    clientSecret: string,
+    mode?: 'sandbox' | 'live',
+  ): Promise<string> => {
+    const auth = Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
+    const tokenRes = await fetch(`${getPaypalBase(mode)}/v1/oauth2/token`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${auth}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: 'grant_type=client_credentials',
+    });
+    const tokenData = (await tokenRes.json()) as { access_token?: string; error_description?: string };
+    if (!tokenRes.ok || !tokenData.access_token) {
+      throw new Error(tokenData.error_description || 'Unable to authenticate with PayPal.');
+    }
+    return tokenData.access_token;
+  };
+
+  app.post('/api/paypal/create-order', async (req, res) => {
+    await syncStoreFromMongoIfNeeded();
+    const authUser = await getAuthenticatedUser(req);
+    if (!authUser) {
+      res.status(401).json({ error: 'Please log in before paying with PayPal.' });
+      return;
+    }
+    if (authUser.role !== 'customer') {
+      res.status(403).json({ error: 'Only customer accounts can place orders.' });
+      return;
+    }
+
+    const s = store.settings;
+    if (!s.paypalEnabled || !s.paypalClientId?.trim() || !s.paypalClientSecret?.trim()) {
+      res.status(400).json({ error: 'PayPal checkout is currently disabled or not configured.' });
+      return;
+    }
+
+    const planId = typeof req.body?.planId === 'string' ? req.body.planId : '';
+    const plan = store.plans.find((p) => p.id === planId);
+    if (!plan) {
+      res.status(404).json({ error: 'Selected plan not found.' });
+      return;
+    }
+
+    const rawQty = Number(req.body?.quantity);
+    const quantity = Number.isFinite(rawQty) ? Math.min(50, Math.max(1, Math.floor(rawQty))) : 1;
+    const rawPromoCode =
+      typeof req.body?.promoCode === 'string' ? req.body.promoCode.trim().toUpperCase() : '';
+
+    let appliedPromo: PromoCode | undefined;
+    if (rawPromoCode) {
+      appliedPromo = store.promoCodes.find(
+        (p) => p.code.toUpperCase() === rawPromoCode && p.active,
+      );
+      if (!appliedPromo) {
+        res.status(400).json({ error: 'The promo code entered is invalid or no longer active.' });
+        return;
+      }
+    }
+
+    const subtotalUsdt = roundUsdt(plan.priceUsdt * quantity);
+    const discountAmountUsdt = appliedPromo
+      ? roundUsdt((subtotalUsdt * appliedPromo.discountPercent) / 100)
+      : 0;
+    const finalAmountUsdt = Math.max(0.5, roundUsdt(subtotalUsdt - discountAmountUsdt));
+
+    // PayPal supports USD & EUR (TND is not supported by PayPal API, so charge in USD)
+    const paypalCurrency = s.currency === 'EUR' ? 'EUR' : 'USD';
+    const chargeAmount =
+      paypalCurrency === 'EUR'
+        ? convertFromUsd(finalAmountUsdt, s, 'EUR')
+        : finalAmountUsdt;
+
+    try {
+      const accessToken = await fetchPaypalAccessToken(
+        s.paypalClientId.trim(),
+        s.paypalClientSecret.trim(),
+        s.paypalMode,
+      );
+      const ppRes = await fetch(`${getPaypalBase(s.paypalMode)}/v2/checkout/orders`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          intent: 'CAPTURE',
+          purchase_units: [
+            {
+              description: `${plan.title} x${quantity}`,
+              amount: {
+                currency_code: paypalCurrency,
+                value: chargeAmount.toFixed(2),
+              },
+            },
+          ],
+        }),
+      });
+      const ppData = (await ppRes.json()) as { id?: string; message?: string };
+      if (!ppRes.ok || !ppData.id) {
+        res.status(502).json({ error: ppData.message || 'Failed to initialize PayPal order.' });
+        return;
+      }
+      res.json({
+        paypalOrderId: ppData.id,
+        amount: chargeAmount,
+        currency: paypalCurrency,
+      });
+    } catch (err) {
+      res.status(502).json({
+        error: err instanceof Error ? err.message : 'PayPal order creation failed.',
+      });
+    }
+  });
+
+  app.post('/api/paypal/capture-order', async (req, res) => {
+    await syncStoreFromMongoIfNeeded();
+    const authUser = await getAuthenticatedUser(req);
+    if (!authUser) {
+      res.status(401).json({ error: 'Please log in before completing PayPal payment.' });
+      return;
+    }
+    if (authUser.role !== 'customer') {
+      res.status(403).json({ error: 'Only customer accounts can place orders.' });
+      return;
+    }
+
+    const s = store.settings;
+    if (!s.paypalEnabled || !s.paypalClientId?.trim() || !s.paypalClientSecret?.trim()) {
+      res.status(400).json({ error: 'PayPal checkout is currently disabled or not configured.' });
+      return;
+    }
+
+    const paypalOrderId =
+      typeof req.body?.paypalOrderId === 'string' ? req.body.paypalOrderId.trim() : '';
+    const planId = typeof req.body?.planId === 'string' ? req.body.planId : '';
+    const customerNote =
+      typeof req.body?.customerNote === 'string' ? req.body.customerNote.trim().slice(0, 300) : '';
+    const isRenewal = Boolean(req.body?.isRenewal);
+    const parentOrderId =
+      typeof req.body?.parentOrderId === 'string' ? req.body.parentOrderId : undefined;
+
+    if (!paypalOrderId) {
+      res.status(400).json({ error: 'Missing PayPal order ID.' });
+      return;
+    }
+
+    const existingOrder = store.orders.find((o) => o.paypalOrderId === paypalOrderId);
+    if (existingOrder) {
+      res.json({ order: enrichClientOrder(existingOrder) });
+      return;
+    }
+
+    const plan = store.plans.find((p) => p.id === planId);
+    if (!plan) {
+      res.status(404).json({ error: 'Selected plan not found.' });
+      return;
+    }
+
+    const rawQty = Number(req.body?.quantity);
+    const quantity = Number.isFinite(rawQty) ? Math.min(50, Math.max(1, Math.floor(rawQty))) : 1;
+    const rawPromoCode =
+      typeof req.body?.promoCode === 'string' ? req.body.promoCode.trim().toUpperCase() : '';
+
+    let appliedPromo: PromoCode | undefined;
+    if (rawPromoCode) {
+      appliedPromo = store.promoCodes.find(
+        (p) => p.code.toUpperCase() === rawPromoCode && p.active,
+      );
+    }
+
+    try {
+      const accessToken = await fetchPaypalAccessToken(
+        s.paypalClientId.trim(),
+        s.paypalClientSecret.trim(),
+        s.paypalMode,
+      );
+      const captureRes = await fetch(
+        `${getPaypalBase(s.paypalMode)}/v2/checkout/orders/${encodeURIComponent(paypalOrderId)}/capture`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${accessToken}`,
+          },
+        },
+      );
+      const captureData = (await captureRes.json()) as {
+        id?: string;
+        status?: string;
+        payer?: { email_address?: string };
+        purchase_units?: Array<{
+          payments?: {
+            captures?: Array<{
+              id?: string;
+              status?: string;
+              amount?: { currency_code?: string; value?: string };
+            }>;
+          };
+        }>;
+        message?: string;
+      };
+
+      const captureItem = captureData.purchase_units?.[0]?.payments?.captures?.[0];
+      if (!captureRes.ok || captureData.status !== 'COMPLETED' || !captureItem?.id) {
+        res.status(400).json({
+          error: captureData.message || 'PayPal payment was not completed.',
+        });
+        return;
+      }
+
+      const unitPriceUsdt = plan.priceUsdt;
+      const subtotalUsdt = roundUsdt(unitPriceUsdt * quantity);
+      const discountPercent = appliedPromo ? appliedPromo.discountPercent : 0;
+      const discountAmountUsdt = appliedPromo
+        ? roundUsdt((subtotalUsdt * appliedPromo.discountPercent) / 100)
+        : 0;
+      const finalAmountUsdt = Math.max(0.5, roundUsdt(subtotalUsdt - discountAmountUsdt));
+
+      const expectedPaypalCurrency = s.currency === 'EUR' ? 'EUR' : 'USD';
+      const expectedChargeAmount =
+        expectedPaypalCurrency === 'EUR'
+          ? convertFromUsd(finalAmountUsdt, s, 'EUR')
+          : finalAmountUsdt;
+      const capturedCurrency = captureItem.amount?.currency_code || expectedPaypalCurrency;
+      const capturedAmount = Number(captureItem.amount?.value);
+      if (
+        capturedCurrency !== expectedPaypalCurrency ||
+        !Number.isFinite(capturedAmount) ||
+        Math.abs(capturedAmount - expectedChargeAmount) > 0.05
+      ) {
+        res.status(400).json({
+          error: 'Captured PayPal amount does not match the order total.',
+        });
+        return;
+      }
+
+      if (appliedPromo) {
+        appliedPromo.usageCount += 1;
+      }
+
+      const orderNumber = `SH-${Math.floor(100000 + Math.random() * 900000)}`;
+      const newOrder: SubscriptionOrder = {
+        id: `ord-${crypto.randomUUID().slice(0, 8)}`,
+        orderNumber,
+        userId: authUser.id,
+        userName: authUser.name,
+        userEmail: authUser.email,
+        planId: plan.id,
+        planTitle: plan.title,
+        quantity,
+        unitPriceUsdt,
+        subtotalUsdt,
+        ...(appliedPromo
+          ? {
+              promoCode: appliedPromo.code,
+              discountPercent,
+              discountAmountUsdt,
+            }
+          : {}),
+        amountUsdt: finalAmountUsdt,
+        durationDays: plan.durationDays,
+        isRenewal,
+        parentOrderId,
+        binanceTxId: `PAYPAL-${captureItem.id}`,
+        paymentProofDataUrl: '',
+        paymentMethod: 'paypal',
+        paypalOrderId,
+        paypalCaptureId: captureItem.id,
+        paypalPayerEmail: captureData.payer?.email_address || '',
+        paypalStatus: captureData.status,
+        paypalCurrency: captureItem.amount?.currency_code || 'USD',
+        paypalPaidAmount: Number(captureItem.amount?.value || finalAmountUsdt),
+        customerNote,
+        status: 'pending',
+        createdAt: new Date().toISOString(),
+      };
+
+      store.orders.unshift(newOrder);
+      await flushStoreAndClearCache(false);
+
+      res.status(201).json({
+        order: enrichClientOrder(newOrder),
+      });
+    } catch (err) {
+      res.status(502).json({
+        error: err instanceof Error ? err.message : 'Unable to capture PayPal payment.',
+      });
+    }
+  });
+
   // Client orders (requires authentication - NO account creation here!)
   app.post('/api/orders', async (req, res) => {
     await syncStoreFromMongoIfNeeded();
@@ -4586,7 +4930,52 @@ ${JSON.stringify(payloadForTranslation)}`;
   app.get('/api/admin/settings', requireAdmin, async (_req, res) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     await syncStoreFromMongoIfNeeded();
-    res.json({ settings: store.settings });
+    res.json({
+      settings: {
+        ...store.settings,
+        paypalClientSecret: '',
+        paypalHasSecret: Boolean(store.settings.paypalClientSecret),
+      },
+    });
+  });
+
+  app.get('/api/admin/currency/live-rates', requireAdmin, async (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 5000);
+      const response = await fetch('https://open.er-api.com/v6/latest/USD', {
+        signal: controller.signal,
+      });
+      clearTimeout(timeout);
+      if (response.ok) {
+        const data = (await response.json()) as {
+          result?: string;
+          rates?: { EUR?: number; TND?: number };
+          time_last_update_utc?: string;
+        };
+        if (data?.result === 'success' && data.rates) {
+          const rates = normalizeCurrencyRates({
+            USD: 1,
+            EUR: data.rates.EUR,
+            TND: data.rates.TND,
+          });
+          res.json({
+            rates,
+            source: 'open.er-api.com',
+            updatedAt: data.time_last_update_utc || new Date().toISOString(),
+          });
+          return;
+        }
+      }
+    } catch {
+      // Fall back to realistic baseline rates if external API is unreachable
+    }
+    res.json({
+      rates: { ...DEFAULT_CURRENCY_RATES },
+      source: 'realistic-fallback',
+      updatedAt: new Date().toISOString(),
+    });
   });
 
   app.put('/api/admin/settings', requireAdmin, async (req, res) => {
@@ -4659,9 +5048,44 @@ ${JSON.stringify(payloadForTranslation)}`;
       heroMediaUrl: nextHeroMediaUrl,
       heroMediaType: nextHeroMediaType,
       heroMediaUpdatedAt: heroMediaChanged ? Date.now() : (s.heroMediaUpdatedAt || 0),
+      currency:
+        req.body?.currency !== undefined
+          ? normalizeCurrency(req.body.currency)
+          : normalizeCurrency(s.currency),
+      currencyRates:
+        req.body?.currencyRates && typeof req.body.currencyRates === 'object'
+          ? normalizeCurrencyRates({
+              ...normalizeCurrencyRates(s.currencyRates),
+              ...req.body.currencyRates,
+            })
+          : normalizeCurrencyRates(s.currencyRates),
+      paypalEnabled:
+        typeof req.body?.paypalEnabled === 'boolean'
+          ? req.body.paypalEnabled
+          : Boolean(s.paypalEnabled),
+      paypalMode:
+        req.body?.paypalMode === 'live' || req.body?.paypalMode === 'sandbox'
+          ? req.body.paypalMode
+          : s.paypalMode === 'live'
+            ? 'live'
+            : 'sandbox',
+      paypalClientId:
+        typeof req.body?.paypalClientId === 'string'
+          ? req.body.paypalClientId.trim()
+          : s.paypalClientId || '',
+      paypalClientSecret:
+        typeof req.body?.paypalClientSecret === 'string' && req.body.paypalClientSecret.trim()
+          ? req.body.paypalClientSecret.trim()
+          : s.paypalClientSecret || '',
     };
     await flushStoreAndClearCache(true);
-    res.json({ settings: store.settings });
+    res.json({
+      settings: {
+        ...store.settings,
+        paypalClientSecret: '',
+        paypalHasSecret: Boolean(store.settings.paypalClientSecret),
+      },
+    });
   });
 
   // Vite integration / static serving (skipped on Vercel because Vercel CDN serves dist/)
